@@ -168,10 +168,10 @@ public class DragUtils {
 	}
 
 	/**
-	 * {@return {@code true} if the content carries a dragged {@link Header}}
-	 *
 	 * @param content
 	 * 		A {@link Dragboard}'s content.
+	 *
+	 * @return {@code true} when the content carries a dragged {@link Header}.
 	 */
 	static boolean isDockableDrag(Function<DataFormat, @Nullable Object> content) {
 		return splitContent(content) != null;

@@ -13,13 +13,6 @@ apply from: '../gradle/publishing.gradle'
 
 // See also Gradle Version Catalog at '<root>\gradle\libs.versions.toml'.
 dependencies {
-    /*
-     * BOMs
-     *
-     * Ordering matters! Declaring a BOM before subsequent platform declarations
-     * will cause third-party dependencies declared in the BOM to be overridden
-     * by those platform declarations.
-     */
     api platform(libs.junit.bom.get())
 
     constraints {

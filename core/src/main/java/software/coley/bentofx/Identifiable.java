@@ -8,16 +8,16 @@ import org.jspecify.annotations.Nullable;
  * @author Matt Coley
  */
 public interface Identifiable {
-
 	/**
-	 * {@return This object's identifier.}
+	 * @return This object's identifier.
 	 */
 	String getIdentifier();
 
 	/**
-	 * {@return {@code true} when the other object has the same identifier.}
+	 * @param other
+	 * 		Another identifiable object.
 	 *
-	 * @param other Another identifiable object.
+	 * @return {@code true} when the other object has the same identifier.
 	 */
 	default boolean matchesIdentity(final @Nullable Identifiable other) {
 		return other != null &&

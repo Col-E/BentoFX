@@ -1,5 +1,3 @@
-import static org.gradle.api.tasks.wrapper.Wrapper.DistributionType.BIN
-
 plugins {
     // Apply the base plugin to add `clean` to the root project.
     id 'base'
@@ -103,16 +101,4 @@ jreleaser {
             }
         }
     }
-}
-
-// Using this task to upgrade Gradle keeps the gradle-wrapper.properties,
-// distribution JAR, and wrapper scripts (./gradle and ./gradlew.bat) in sync.
-tasks.named('wrapper', Wrapper).configure {
-    // The Gradle version and checksum are specified in libs.versions.toml
-    gradleVersion = libs.versions.gradle.wrapper.getOrNull()
-    distributionSha256Sum = libs.versions.gradle.checksum.getOrNull()
-
-    // Use `ALL` instead of `BIN` to provide support for developers using the Gradle scripts.
-    distributionType = BIN
-    networkTimeout = 60000
 }

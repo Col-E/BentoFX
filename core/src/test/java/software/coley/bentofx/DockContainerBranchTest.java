@@ -1,8 +1,10 @@
 package software.coley.bentofx;
 
 import javafx.application.Platform;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import software.coley.bentofx.layout.DockContainer;
 import software.coley.bentofx.layout.container.DockContainerBranch;
 
 import java.util.concurrent.FutureTask;
@@ -10,8 +12,10 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Tests for {@link DockContainerBranch}.
+ */
 class DockContainerBranchTest {
-
 	@BeforeAll
 	static void startToolkit() throws Exception {
 		FutureTask<Void> startup = new FutureTask<>(() -> {
@@ -64,12 +68,12 @@ class DockContainerBranchTest {
 		});
 	}
 
-	private static void assertAligned(DockContainerBranch branch) {
+	private static void assertAligned(@NonNull DockContainerBranch branch) {
 		assertThat(branch.getItems()).containsExactlyElementsOf(
-				branch.getChildContainers().stream().map(container -> container.asRegion()).toList());
+				branch.getChildContainers().stream().map(DockContainer::asRegion).toList());
 	}
 
-	private static void onFxThread(Runnable action) throws Exception {
+	private static void onFxThread(@NonNull Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);
 		Platform.runLater(task);
 		task.get(10, TimeUnit.SECONDS);

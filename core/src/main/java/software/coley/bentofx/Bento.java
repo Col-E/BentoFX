@@ -182,9 +182,7 @@ public class Bento implements Identifiable {
 	}
 
 	/**
-	 * {@return the identifier specified when creating this {@code Bento}}
-	 * <p>
-	 * This identifier is not guaranteed to be unique.
+	 * @return The identifier specified when creating this {@code Bento}. Not guaranteed to be unique.
 	 */
 	@Override
 	public String getIdentifier() {

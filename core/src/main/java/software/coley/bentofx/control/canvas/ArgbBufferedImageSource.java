@@ -68,17 +68,14 @@ public class ArgbBufferedImageSource implements ArgbSource {
 		return argb;
 	}
 
-	/**
-	 * Two sources are equal when they have the same dimensions and the same pixels.
-	 * The pixels are read once and cached, so the wrapped image must not change
-	 * after this source is first compared or hashed.
-	 */
 	@Override
 	public boolean equals(@Nullable Object o) {
 		if (this == o) return true;
 		if (!(o instanceof final ArgbBufferedImageSource that)) return false;
 
-		// Matching hashes don't prove equality, but differing ones disprove it cheaply.
+ 		// Two sources are equal when they have the same dimensions and the same pixels.
+		// The pixels are read once and cached, so the wrapped image must not change
+		// after this source is first compared or hashed.
 		return getWidth() == that.getWidth()
 				&& getHeight() == that.getHeight()
 				&& hashCode() == that.hashCode()

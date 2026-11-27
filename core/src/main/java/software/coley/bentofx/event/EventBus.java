@@ -98,10 +98,10 @@ public class EventBus {
 	}
 
 	/**
-	 * {@return {@code true} if the listener was removed}
-	 *
 	 * @param listener
 	 * 		Generic event listener to remove.
+	 *
+	 * @return {@code true} when the listener was removed.
 	 */
 	public boolean removeEventListener(DockEventListener listener) {
 		return eventListeners.remove(listener);
@@ -125,10 +125,10 @@ public class EventBus {
 	}
 
 	/**
-	 * {@return {@code true} if the listener was removed}
-	 *
 	 * @param listener
 	 * 		Dockable opening listener to remove.
+	 *
+	 * @return {@code true} when the listener was removed.
 	 */
 	public boolean removeDockableOpenListener(DockableOpenListener listener) {
 		return openListeners.remove(listener);
@@ -152,10 +152,10 @@ public class EventBus {
 	}
 
 	/**
-	 * {@return {@code true} if the listener was removed}
-	 *
 	 * @param listener
 	 * 		Dockable moving listener to remove.
+	 *
+	 * @return {@code true} when the listener was removed.
 	 */
 	public boolean removeDockableMoveListener(DockableMoveListener listener) {
 		return moveListeners.remove(listener);
@@ -179,10 +179,10 @@ public class EventBus {
 	}
 
 	/**
-	 * {@return {@code true} if the listener was removed}
-	 *
 	 * @param listener
 	 * 		Dockable closing listener to remove.
+	 *
+	 * @return {@code true} when the listener was removed.
 	 */
 	public boolean removeDockableCloseListener(DockableCloseListener listener) {
 		return closeListeners.remove(listener);
@@ -206,10 +206,10 @@ public class EventBus {
 	}
 
 	/**
-	 * {@return {@code true} if the listener was removed}
-	 *
 	 * @param listener
 	 * 		Dockable selecting listener to remove.
+	 *
+	 * @return {@code true} when the listener was removed.
 	 */
 	public boolean removeDockableSelectListener(DockableSelectListener listener) {
 		return selectListeners.remove(listener);
