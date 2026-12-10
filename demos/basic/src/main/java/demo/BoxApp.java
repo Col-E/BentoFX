@@ -39,7 +39,10 @@ public class BoxApp extends Application {
 				handleDockableClosing(closingEvent);
 		});
 
+		// Add dummy menus to every leaf, including those the user creates by splitting a leaf.
 		DockBuilding builder = bento.dockBuilding();
+		builder.setLeafInitializer(leaf -> leaf.setMenuFactory(d -> addSideOptions(new ContextMenu(), d)));
+
 		DockContainerBranch branchRoot = builder.root("root");
 		DockContainerBranch branchWorkspace = builder.branch("workspace");
 		DockContainerLeaf leafWorkspaceTools = builder.leaf("workspace-tools");
@@ -50,11 +53,6 @@ public class BoxApp extends Application {
 		leafWorkspaceTools.setPruneWhenEmpty(false);
 		leafTools.setPruneWhenEmpty(false);
 		leafTools.setPruneWhenEmpty(false);
-
-		// Add dummy menus to each.
-		leafTools.setMenuFactory(d -> addSideOptions(new ContextMenu(), d));
-		leafWorkspaceHeaders.setMenuFactory(d -> addSideOptions(new ContextMenu(), d));
-		leafWorkspaceTools.setMenuFactory(d -> addSideOptions(new ContextMenu(), d));
 
 		// These leaves shouldn't auto-expand. They are intended to be a set size.
 		DockContainerBranch.setResizableWithParent(leafTools, false);
