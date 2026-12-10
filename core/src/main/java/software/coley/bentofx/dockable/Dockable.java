@@ -363,7 +363,7 @@ public class Dockable implements BentoBacked, Identifiable {
 	 */
 	public BooleanProperty canBeDraggedProperty() {
 		if (canBeDragged == null)
-			canBeDragged = new SimpleBooleanProperty();
+			canBeDragged = new SimpleBooleanProperty(true);
 		return canBeDragged;
 	}
 
@@ -391,7 +391,7 @@ public class Dockable implements BentoBacked, Identifiable {
 	 */
 	public BooleanProperty canBeDroppedToNewWindowProperty() {
 		if (canBeDroppedToNewWindow == null)
-			canBeDroppedToNewWindow = new SimpleBooleanProperty();
+			canBeDroppedToNewWindow = new SimpleBooleanProperty(true);
 		return canBeDroppedToNewWindow;
 	}
 
