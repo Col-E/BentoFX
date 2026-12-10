@@ -8,6 +8,8 @@ import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableMap;
 import javafx.scene.Node;
 import javafx.scene.control.Tooltip;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +45,7 @@ public class Dockable implements BentoBacked, Identifiable {
 	private @Nullable BooleanProperty canBeDragged;
 	private @Nullable BooleanProperty canBeDroppedToNewWindow;
 	private @Nullable List<DockableCloseListener> closeListeners;
+	private @Nullable ObservableMap<Object, Object> properties;
 
 	/**
 	 * Creates a dockable.
@@ -426,6 +429,26 @@ public class Dockable implements BentoBacked, Identifiable {
 	public void removeCloseListener(DockableCloseListener listener) {
 		if (closeListeners != null)
 			closeListeners.remove(listener);
+	}
+
+	/**
+	 * @return {@code true} if this dockable has any {@link #getProperties() application-defined properties}. {@code false} if not.
+	 */
+	public boolean hasProperties() {
+		return properties != null && !properties.isEmpty();
+	}
+
+	/**
+	 * Like {@link Node#getProperties()}, this is a place for anything that needs to be associated with the dockable,
+	 * but that is not otherwise a part of it. This is intended for application developers to store arbitrary data,
+	 * and not for BentoFX itself.
+	 *
+	 * @return Map of arbitrary properties.
+	 */
+	public ObservableMap<Object, Object> getProperties() {
+		if (properties == null)
+			properties = FXCollections.observableHashMap();
+		return properties;
 	}
 
 	@Override
