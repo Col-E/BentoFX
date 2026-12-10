@@ -17,6 +17,7 @@ import software.coley.bentofx.util.BentoUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 /**
  * A container that holds other containers as resizable children.
@@ -24,7 +25,9 @@ import java.util.List;
  * @author Matt Coley
  */
 public non-sealed class DockContainerBranch extends SplitPane implements DockContainer {
+	private static final double DEFAULT_UNCOLLAPSED_RATIO = 0.3;
 	private static final Selector DIVIDER_SELECTOR = Selector.createSelector(".split-pane-divider");
+
 	private final ObservableList<DockContainer> childContainers = FXCollections.observableArrayList();
 	private final ObservableList<DockContainer> childContainersView = FXCollections.unmodifiableObservableList(childContainers);
 	private final Bento bento;
@@ -196,22 +199,24 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 	 * @return {@code true} when updated.
 	 */
 	public boolean setContainerSizePx(DockContainer child, double size) {
-		return setContainerSizePx0(child, size, true);
+		return setContainerSizePx0(child, () -> size, true);
 	}
 
-	private boolean setContainerSizePx0(DockContainer child, double size, boolean updateSize) {
-		// We rely on knowing the current layout sizes for this implementation, so we need to delegate
-		// any requests to this method to later when the layout for this container and all children
-		// has been computed.
-		if (getScene() == null) {
-			addQueue(() -> setContainerSizePx0(child, size, updateSize));
-			return false;
+	private boolean setContainerSizePx0(DockContainer child, DoubleSupplier size, boolean remember) {
+		// If the container is collapsed, update the size it will take up when it becomes uncollapsed.
+		// This is checked again when a delayed request runs, since the container may have been collapsed since.
+		if (remember && child instanceof DockContainerLeaf leaf && leaf.isCollapsed()) {
+			leaf.setUncollapsedSize(size.getAsDouble());
+			return true;
 		}
 
-		// If the container is collapsed, update the size it will take up when it becomes uncollapsed.
-		if (updateSize && isContainerCollapsed(child) && child instanceof DockContainerLeaf leaf) {
-			leaf.updateCollapsedSize(size);
-			return true;
+		// We rely on knowing the current layout sizes for this implementation, so we need to delegate
+		// any requests to this method to later when the layout for this container and all children
+		// has been computed. The size is a supplier so that sizes derived from the layout are
+		// also read at that later point, and not before.
+		if (getScene() == null) {
+			addQueue(() -> setContainerSizePx0(child, size, remember));
+			return false;
 		}
 
 		int i = childContainers.indexOf(child);
@@ -229,7 +234,7 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 			double dividerSize = orientation == Orientation.VERTICAL ?
 					divider.getLayoutBounds().getHeight() :
 					divider.getLayoutBounds().getWidth();
-			double adjustedSize = size + dividerSize / 2;
+			double adjustedSize = size.getAsDouble() + dividerSize / 2;
 
 			// Calculate the ratio we need to support setting the container to the requested size even
 			// though split-pane only offers percentage setters.
@@ -246,7 +251,7 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 		} else {
 			// Try and see if any child container has the given container and set its size.
 			for (DockContainer childContainer : childContainers)
-				if (childContainer instanceof DockContainerBranch childBranch && childBranch.setContainerSizePx0(child, size, updateSize))
+				if (childContainer instanceof DockContainerBranch childBranch && childBranch.setContainerSizePx0(child, size, remember))
 					return true;
 		}
 		return false;
@@ -407,18 +412,25 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 
 		// Toggle collapse state and update the dimensions of the child to only show the headers.
 		if (collapse) {
-			double collapsedSize = child.getCollapsedSize();
 			child.setCollapsedState(true);
-			setContainerSizePx0(child, collapsedSize, false);
+			setContainerSizePx0(child, child::getCollapsedSize, false);
 			setContainerResizable(child, false);
 		} else {
+			// The remembered size is cleared by the state change, so read it first.
 			double originalSize = child.getUncollapsedSize();
 			child.setCollapsedState(false);
-			setContainerSizePx0(child, originalSize, false);
+			setContainerSizePx0(child, () -> Double.isNaN(originalSize) ? defaultUncollapsedSize() : originalSize, false);
 			setContainerResizable(child, true);
-
 		}
 		return true;
+	}
+
+	/**
+	 * @return Size to give a container being uncollapsed when no size to restore is known.
+	 */
+	private double defaultUncollapsedSize() {
+		double max = getOrientation() == Orientation.HORIZONTAL ? getWidth() : getHeight();
+		return max * DEFAULT_UNCOLLAPSED_RATIO;
 	}
 
 	/**

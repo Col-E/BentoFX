@@ -1,6 +1,9 @@
 package software.coley.bentofx.layout.container;
 
-import javafx.beans.property.*;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableObjectValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
@@ -38,8 +41,6 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 	private final ObservableValue<Orientation> orientation = side.map(s -> s.isHorizontal() ? Orientation.HORIZONTAL : Orientation.VERTICAL);
 	private final BooleanProperty collapsed = new SimpleBooleanProperty();
 	private final ObjectProperty<DockContainerLeafMenuFactory> menuFactory = new SimpleObjectProperty<>();
-	private final DoubleProperty uncollapsedWidth = new SimpleDoubleProperty();
-	private final DoubleProperty uncollapsedHeight = new SimpleDoubleProperty();
 	private @Nullable BooleanProperty canSplit;
 	private final PixelCanvas canvas;
 	private final HeaderPane headerPane;
@@ -47,6 +48,7 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 	private final String identifier;
 	private @Nullable DockContainerBranch parent;
 	private boolean pruneWhenEmpty = true;
+	private double uncollapsedSize = Double.NaN;
 
 	/**
 	 * Creates a leaf container.
@@ -68,9 +70,6 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 		canvas.setMouseTransparent(true);
 		canvas.prefWidthProperty().bind(widthProperty());
 		canvas.prefHeightProperty().bind(heightProperty());
-
-		uncollapsedWidth.bind(widthProperty());
-		uncollapsedHeight.bind(heightProperty());
 
 		getChildren().addAll(headerPane, canvas);
 	}
@@ -356,20 +355,6 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 	}
 
 	/**
-	 * Updates the tracked size to apply once this container is uncollapsed.
-	 *
-	 * @param size
-	 * 		Uncollapsed size.
-	 */
-	protected void updateCollapsedSize(double size) {
-		// The same size is applied to the width and height because in the context that
-		// this is used within, we only request the correct property later on, ignoring
-		// the other one that is "incorrect".
-		if (!uncollapsedWidth.isBound()) uncollapsedWidth.set(size);
-		if (!uncollapsedHeight.isBound()) uncollapsedHeight.set(size);
-	}
-
-	/**
 	 * Sets the collapsed pseudo-state, without adjusting layout.
 	 *
 	 * @param collapse
@@ -380,14 +365,14 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 			// During our collapsed state, nothing should be selected.
 			selectDockable(null);
 
-			// We unbind the tracking properties so that the collapsed size is not recorded.
-			// This is because when we uncollapse we want to restore our pre-collapsed size.
-			uncollapsedWidth.unbind();
-			uncollapsedHeight.unbind();
+			// Remember the size to restore when we uncollapse, unless one was provided explicitly.
+			// If we have not been laid out yet there is no size to remember.
+			double liveSize = getLiveSize();
+			if (Double.isNaN(uncollapsedSize) && liveSize > 0)
+				uncollapsedSize = liveSize;
 		} else {
-			// During our uncollapsed state we want to consistently track our size.
-			uncollapsedWidth.bind(widthProperty());
-			uncollapsedHeight.bind(heightProperty());
+			// The remembered size is only valid for a single uncollapse.
+			uncollapsedSize = Double.NaN;
 		}
 
 		// Update property/psueod-state
@@ -407,13 +392,56 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 	}
 
 	/**
-	 * @return Uncollapsed size of this container.
+	 * The size is measured along the axis of {@link #getSide()},
+	 * so it is a height for {@link Side#TOP}/{@link Side#BOTTOM}
+	 * and a width for {@link Side#LEFT}/{@link Side#RIGHT}.
+	 * <p>
+	 * While collapsed this is the size that will be restored on expansion.
+	 * While uncollapsed this is the current size, once the container has been laid out.
+	 *
+	 * @return Size in pixels this container occupies when uncollapsed, or {@link Double#NaN} when not yet known.
+	 *
+	 * @see #setUncollapsedSize(double)
 	 */
 	public double getUncollapsedSize() {
+		if (!isCollapsed()) {
+			double liveSize = getLiveSize();
+			if (liveSize > 0)
+				return liveSize;
+		}
+		return uncollapsedSize;
+	}
+
+	/**
+	 * Sets the size this container will occupy when it is uncollapsed. Can be called at any time,
+	 * including before this container has been laid out, and before or after it is collapsed.
+	 * <p>
+	 * A size set here takes precedence over the size the container has at the moment of collapsing.
+	 * It is used for a single uncollapse. This does not resize an uncollapsed container, see
+	 * {@link DockContainerBranch#setContainerSizePx(DockContainer, double)} for that.
+	 *
+	 * @param size
+	 * 		Size in pixels, along the axis of {@link #getSide()}. See {@link #getUncollapsedSize()}.
+	 * 		Use {@link Double#NaN} to forget any size set previously.
+	 *
+	 * @throws IllegalArgumentException
+	 * 		When the size is not {@link Double#NaN} or a positive finite number.
+	 */
+	public void setUncollapsedSize(double size) {
+		if (!Double.isNaN(size) && !(size > 0 && Double.isFinite(size)))
+			throw new IllegalArgumentException("Size must be positive and finite, or NaN: " + size);
+		uncollapsedSize = size;
+	}
+
+	/**
+	 * @return Current size of this container along the axis of {@link #getSide()},
+	 * or {@code 0} if it has not been laid out yet.
+	 */
+	private double getLiveSize() {
 		return switch (getSide()) {
-			case TOP, BOTTOM -> uncollapsedHeight.get();
-			case LEFT, RIGHT -> uncollapsedWidth.get();
-			case null -> throw new IllegalStateException("Container with null side should not be collapsed");
+			case TOP, BOTTOM -> getHeight();
+			case LEFT, RIGHT -> getWidth();
+			case null -> 0;
 		};
 	}
 
@@ -543,34 +571,6 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 	 */
 	public void setCanSplit(boolean canSplit) {
 		canSplitProperty().set(canSplit);
-	}
-
-	/**
-	 * Sets the size this container will occupy when it is uncollapsed. The public
-	 * counterpart to {@link #getUncollapsedSize()}, intended for restoring a size
-	 * that was recorded earlier - for instance by a layout persistence layer
-	 * re-applying a saved layout.
-	 * <p>
-	 * While this container is uncollapsed the tracking properties are bound to its
-	 * live width and height, so a value set here would be overwritten immediately
-	 * and is ignored. Call this only while {@link #isCollapsed()} is {@code true},
-	 * which is when the tracking properties are unbound and the value is the one
-	 * that will be restored on expansion.
-	 *
-	 * @param size
-	 * 		Size to occupy once uncollapsed.
-	 *
-	 * @return {@code true} when the size was applied, {@code false} when it was
-	 * ignored because this container is not collapsed.
-	 *
-	 * @see #getUncollapsedSize()
-	 */
-	public boolean setUncollapsedSize(double size) {
-		if (uncollapsedWidth.isBound() || uncollapsedHeight.isBound())
-			return false;
-
-		updateCollapsedSize(size);
-		return true;
 	}
 
 	@Override
