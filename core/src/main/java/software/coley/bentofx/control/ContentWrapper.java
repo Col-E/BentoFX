@@ -105,6 +105,12 @@ public class ContentWrapper extends BorderPane {
 						DockContainerBranch splitContainer = bento.dockBuilding().branch();
 						if (side == Side.TOP || side == Side.BOTTOM)
 							splitContainer.setOrientation(Orientation.VERTICAL);
+
+						// Now we get the parent container (a branch) that holds our container (a leaf) and have it replace
+						// the leaf it currently has (our current container) with the new branch container we just made.
+						ourParent.replaceContainer(container, splitContainer);
+
+						// Our container is free to be moved into the split now.
 						if (side == Side.TOP || side == Side.LEFT) {
 							// User dropped on top/left, so the dropped item is first in the split.
 							splitContainer.addContainer(containerForDropped);
@@ -114,10 +120,6 @@ public class ContentWrapper extends BorderPane {
 							splitContainer.addContainer(container);
 							splitContainer.addContainer(containerForDropped);
 						}
-
-						// Now we get the parent container (a branch) that holds our container (a leaf) and have it replace
-						// the leaf it currently has (our current container) with the new branch container we just made.
-						ourParent.replaceContainer(container, splitContainer);
 					} else {
 						// Just move the dockable from its prior container to our container.
 						container.addDockable(sourceDockable);

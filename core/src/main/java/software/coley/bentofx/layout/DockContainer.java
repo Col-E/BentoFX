@@ -82,6 +82,9 @@ public sealed interface DockContainer extends BentoBacked, Identifiable permits 
 	}
 
 	/**
+	 * Adds the dockable. If the dockable already exists in another container we steal it, and that container is
+	 * {@link #prune() pruned} if it is no longer needed.
+	 *
 	 * @param dockable
 	 * 		Dockable to add.
 	 *
@@ -96,6 +99,8 @@ public sealed interface DockContainer extends BentoBacked, Identifiable permits 
 	 * 		Index to add the dockable at.
 	 *
 	 * @return {@code true} when added.
+	 *
+	 * @see #addDockable(Dockable)
 	 */
 	boolean addDockable(int index, Dockable dockable);
 

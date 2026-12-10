@@ -92,7 +92,7 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 		if (this.parent == parent) {
 			DockContainerBranch priorParent = this.parent;
 			this.parent = null;
-			bento.events().fire(new DockEvent.ContainerParentChanged(this, priorParent, parent));
+			bento.events().fire(new DockEvent.ContainerParentChanged(this, priorParent, null));
 		}
 	}
 
@@ -156,6 +156,11 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 
 		// Bounds check
 		if (index < 0 || index > dockables.size()) return false;
+
+		// A dockable can only be in one container, so move it from the one it is in.
+		DockContainerLeaf previousContainer = dockable.getContainer();
+		if (previousContainer != null)
+			previousContainer.removeDockable(dockable);
 
 		// Update dockable model
 		dockables.add(index, dockable);

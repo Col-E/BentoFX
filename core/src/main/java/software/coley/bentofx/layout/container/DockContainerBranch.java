@@ -75,7 +75,7 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 		if (this.parent == parent) {
 			DockContainerBranch priorParent = this.parent;
 			this.parent = null;
-			bento.events().fire(new DockEvent.ContainerParentChanged(this, priorParent, parent));
+			bento.events().fire(new DockEvent.ContainerParentChanged(this, priorParent, null));
 		}
 	}
 
@@ -112,12 +112,18 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 	}
 
 	/**
+	 * Adds the container as a child. If the container already exists as a child of another branch we steal it,
+	 * and that branch is {@link DockContainer#prune() pruned} if it is no longer needed.
+	 *
 	 * @param index
 	 * 		Index to add the container at.
 	 * @param container
 	 * 		Container to add.
 	 *
-	 * @return {@code true} when added.
+	 * @return {@code true} when added. {@code false} if the index is out of bounds, or the container is already a child.
+	 *
+	 * @throws IllegalArgumentException
+	 * 		When the container is this container, or one that contains this container.
 	 */
 	public boolean addContainer(int index, DockContainer container) {
 		if (index < 0 || index > childContainers.size())
@@ -126,40 +132,64 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 		if (childContainers.contains(container))
 			return false;
 
+		requireNotEnclosing(container);
+		DockContainerBranch previousParent = container.getParentContainer();
+		if (previousParent != null)
+			previousParent.detachContainer(container);
+
 		childContainers.add(index, container);
 
 		container.setParentContainer(this);
 		getItems().add(index, container.asRegion());
 
 		bento.events().fire(new DockEvent.ContainerChildAdded(this, container));
+
+		// Prune the previous parent once the container has been moved, so the layout it is judged on is the final one.
+		if (previousParent != null)
+			bento.requestPrune(previousParent);
 		return true;
 	}
 
 	/**
+	 * Replaces a child with another container. If the replacement already exists as child of another branch we steal it,
+	 * and that branch is {@link DockContainer#prune() pruned} if it is no longer needed.
+	 *
 	 * @param child
 	 * 		A child container within this container.
 	 * @param replacement
 	 * 		A container to replace the existing child with.
 	 *
-	 * @return {@code true} when replaced.
+	 * @return {@code true} when replaced. {@code false} if the child is not within this container,
+	 * or the replacement already is.
+	 *
+	 * @throws IllegalArgumentException
+	 * 		When the replacement is this container, or one that contains this container.
 	 */
 	public boolean replaceContainer(DockContainer child, DockContainer replacement) {
-		if (childContainers.contains(child)) {
-			child.removeAsParentContainer(this);
+		if (!childContainers.contains(child) || childContainers.contains(replacement))
+			return false;
 
-			int i = childContainers.indexOf(child);
-			childContainers.set(i, replacement);
-			replacement.setParentContainer(this);
+		requireNotEnclosing(replacement);
+		DockContainerBranch previousParent = replacement.getParentContainer();
+		if (previousParent != null)
+			previousParent.detachContainer(replacement);
 
-			double[] dividers = getDividerPositions(); // Cache existing divider positions
-			getItems().set(i, replacement.asRegion());
-			setDividerPositions(dividers); // Set dividers to prior positions (replace operation resets positions)
+		child.removeAsParentContainer(this);
 
-			bento.events().fire(new DockEvent.ContainerChildRemoved(this, child));
-			bento.events().fire(new DockEvent.ContainerChildAdded(this, replacement));
-			return true;
-		}
-		return false;
+		int i = childContainers.indexOf(child);
+		childContainers.set(i, replacement);
+		replacement.setParentContainer(this);
+
+		double[] dividers = getDividerPositions(); // Cache existing divider positions
+		getItems().set(i, replacement.asRegion());
+		setDividerPositions(dividers); // Set dividers to prior positions (replace operation resets positions)
+
+		bento.events().fire(new DockEvent.ContainerChildRemoved(this, child));
+		bento.events().fire(new DockEvent.ContainerChildAdded(this, replacement));
+
+		if (previousParent != null)
+			bento.requestPrune(previousParent);
+		return true;
 	}
 
 	/**
@@ -169,18 +199,44 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 	 * @return {@code true} when removed.
 	 */
 	public boolean removeContainer(DockContainer child) {
-		if (childContainers.remove(child)) {
-			getItems().remove(child.asRegion());
-			child.removeAsParentContainer(this);
+		if (!detachContainer(child))
+			return false;
 
-			bento.events().fire(new DockEvent.ContainerChildRemoved(this, child));
+		// Propagate scene graph simplification upwards.
+		bento.requestPrune(this);
+		return true;
+	}
 
-			// Propagate scene graph simplification upwards.
-			bento.requestPrune(this);
+	/**
+	 * Removes a child container, without pruning.
+	 *
+	 * @param child
+	 * 		A child container within this container.
+	 *
+	 * @return {@code true} when removed.
+	 */
+	private boolean detachContainer(DockContainer child) {
+		if (!childContainers.remove(child))
+			return false;
 
-			return true;
-		}
-		return false;
+		getItems().remove(child.asRegion());
+		child.removeAsParentContainer(this);
+
+		bento.events().fire(new DockEvent.ContainerChildRemoved(this, child));
+		return true;
+	}
+
+	/**
+	 * @param container
+	 * 		Container to be placed within this container.
+	 *
+	 * @throws IllegalArgumentException
+	 * 		When the container is this container, or one that contains this container.
+	 */
+	private void requireNotEnclosing(DockContainer container) {
+		for (DockContainer enclosing = this; enclosing != null; enclosing = enclosing.getParentContainer())
+			if (enclosing == container)
+				throw new IllegalArgumentException("A container cannot be placed within itself: " + container);
 	}
 
 	/**

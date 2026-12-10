@@ -147,10 +147,6 @@ public class StageBuilding {
 	                                         Dockable dockable,
 	                                         double width, double height,
 	                                         @Nullable Consumer<DockContainerLeaf> leafSetup) {
-		// Sanity check, leaf shouldn't have an existing parent.
-		if (leaf.getParentContainer() != root && leaf.getParentContainer() != null)
-			leaf.removeFromParent();
-
 		// Add the leaf to the given root, and the dockable to the leaf.
 		root.addContainer(leaf);
 		leaf.addDockable(dockable);
