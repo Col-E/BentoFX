@@ -83,52 +83,47 @@ public class ContentWrapper extends BorderPane {
 			// If our container can receive the header, move it over.
 			Side side = container.isCanSplit() ? BentoUtils.computeClosestSide(this, e.getX(), e.getY()) : null;
 			if (container.canReceiveDockable(sourceDockable, side)) {
-				// Disable empty pruning while we handle splitting.
-				boolean pruneState = sourceContainer.doPruneWhenEmpty();
-				sourceContainer.setPruneWhenEmpty(false);
+				// Moving the dockable can leave its source container empty. It must not be pruned until we are done
+				// with the move, since the dockable may be going into a container that depends on the source's parent.
+				bento.suspendPruning(() -> {
+					// Remove the dockable from its current parent.
+					sourceContainer.removeDockable(sourceDockable);
 
-				// Remove the dockable from its current parent.
-				sourceContainer.removeDockable(sourceDockable);
+					// Handle splitting by side if provided.
+					if (side != null) {
+						// Keep track of the current container's parent for later.
+						DockContainerBranch ourParent = Objects.requireNonNull(container.getParentContainer());
 
-				// Handle splitting by side if provided.
-				if (side != null) {
-					// Keep track of the current container's parent for later.
-					DockContainerBranch ourParent = Objects.requireNonNull(container.getParentContainer());
+						// Create container for dropped header.
+						DockContainerLeaf containerForDropped = bento.dockBuilding().leaf();
+						containerForDropped.setSide(container.getSide()); // Copy our container's side-ness.
+						containerForDropped.addDockable(sourceDockable);
 
-					// Create container for dropped header.
-					DockContainerLeaf containerForDropped = bento.dockBuilding().leaf();
-					containerForDropped.setSide(container.getSide()); // Copy our container's side-ness.
-					containerForDropped.addDockable(sourceDockable);
+						// Create container to hold both our own container and the dropped header.
+						// This will combine them in a split view according to the side the user dropped
+						// the incoming dockable on.
+						DockContainerBranch splitContainer = bento.dockBuilding().branch();
+						if (side == Side.TOP || side == Side.BOTTOM)
+							splitContainer.setOrientation(Orientation.VERTICAL);
+						if (side == Side.TOP || side == Side.LEFT) {
+							// User dropped on top/left, so the dropped item is first in the split.
+							splitContainer.addContainer(containerForDropped);
+							splitContainer.addContainer(container);
+						} else {
+							// User dropped on bottom/right, so the dropped item is last in the split.
+							splitContainer.addContainer(container);
+							splitContainer.addContainer(containerForDropped);
+						}
 
-					// Create container to hold both our own container and the dropped header.
-					// This will combine them in a split view according to the side the user dropped
-					// the incoming dockable on.
-					DockContainerBranch splitContainer = bento.dockBuilding().branch();
-					if (side == Side.TOP || side == Side.BOTTOM)
-						splitContainer.setOrientation(Orientation.VERTICAL);
-					if (side == Side.TOP || side == Side.LEFT) {
-						// User dropped on top/left, so the dropped item is first in the split.
-						splitContainer.addContainer(containerForDropped);
-						splitContainer.addContainer(container);
+						// Now we get the parent container (a branch) that holds our container (a leaf) and have it replace
+						// the leaf it currently has (our current container) with the new branch container we just made.
+						ourParent.replaceContainer(container, splitContainer);
 					} else {
-						// User dropped on bottom/right, so the dropped item is last in the split.
-						splitContainer.addContainer(container);
-						splitContainer.addContainer(containerForDropped);
+						// Just move the dockable from its prior container to our container.
+						container.addDockable(sourceDockable);
+						container.selectDockable(sourceDockable);
 					}
-
-					// Now we get the parent container (a branch) that holds our container (a leaf) and have it replace
-					// the leaf it currently has (our current container) with the new branch container we just made.
-					ourParent.replaceContainer(container, splitContainer);
-				} else {
-					// Just move the dockable from its prior container to our container.
-					container.addDockable(sourceDockable);
-					container.selectDockable(sourceDockable);
-				}
-
-				// Restore original prune state.
-				sourceContainer.setPruneWhenEmpty(pruneState);
-				if (sourceContainer.doPruneWhenEmpty() && sourceContainer.getDockables().isEmpty())
-					sourceContainer.removeFromParent();
+				});
 
 				DragUtils.completeDnd(e, sourceDockable, DragDropTarget.REGION);
 			}

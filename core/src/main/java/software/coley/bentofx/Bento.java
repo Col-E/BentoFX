@@ -16,7 +16,10 @@ import software.coley.bentofx.layout.DockContainer;
 import software.coley.bentofx.layout.container.DockContainerRootBranch;
 import software.coley.bentofx.search.SearchHandler;
 
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Top level controller for docking operations.
@@ -35,6 +38,8 @@ public class Bento implements Identifiable {
 	private final PlaceholderBuilding placeholderBuilding = newPlaceholderBuilding();
 	private final DockableDragDropBehavior dragDropBehavior = newDragDropBehavior();
 	private final DockableClickBehavior clickBehavior = newClickBehavior();
+	private final Set<DockContainer> deferredPrunes = new LinkedHashSet<>();
+	private int pruningSuspensions;
 
 	/**
 	 * Creates a {@code Bento} with a generated identifier.
@@ -179,6 +184,49 @@ public class Bento implements Identifiable {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Runs the given action with the pruning of containers temporarily suspended.
+	 * <p>
+	 * Normally, a container is {@link DockContainer#prune() pruned} as soon as it is no longer needed. For example,
+	 * a leaf is removed when its last dockable is. When making a series of changes that move things around, this
+	 * would restructure the layout part way through, or close a window that is about to be given new content.
+	 * Within the action nothing is pruned. Once the action completes, each container that would have been
+	 * pruned is checked again, and pruned only if it is still no longer needed.
+	 * <p>
+	 * Calls can be nested, containers are pruned once the outermost action completes.
+	 *
+	 * @param action
+	 * 		Action making changes to the layout.
+	 */
+	public void suspendPruning(Runnable action) {
+		pruningSuspensions++;
+		try {
+			action.run();
+		} finally {
+			if (--pruningSuspensions == 0) {
+				// Pruning one container can prune others, so work from a copy.
+				List<DockContainer> pending = List.copyOf(deferredPrunes);
+				deferredPrunes.clear();
+				pending.forEach(DockContainer::prune);
+			}
+		}
+	}
+
+	/**
+	 * Called by containers when they may no longer be needed.
+	 * This {@link DockContainer#prune() prunes} the container,
+	 * unless pruning is {@link #suspendPruning(Runnable) suspended}.
+	 *
+	 * @param container
+	 * 		Container that may no longer be needed.
+	 */
+	public void requestPrune(DockContainer container) {
+		if (pruningSuspensions > 0)
+			deferredPrunes.add(container);
+		else
+			container.prune();
 	}
 
 	/**

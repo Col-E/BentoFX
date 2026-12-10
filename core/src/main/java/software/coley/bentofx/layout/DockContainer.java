@@ -128,7 +128,7 @@ public sealed interface DockContainer extends BentoBacked, Identifiable permits 
 	}
 
 	/**
-	 * @return {@code true} to {@link #removeFromParent() prune} when this container has no remaining dockables.
+	 * @return {@code true} to {@link #prune() prune} when this container has no remaining dockables.
 	 */
 	boolean doPruneWhenEmpty();
 
@@ -136,9 +136,23 @@ public sealed interface DockContainer extends BentoBacked, Identifiable permits 
 	 * Sets whether this container should be pruned when it has no remaining dockables.
 	 *
 	 * @param pruneWhenEmpty
-	 *        {@code true} to {@link #removeFromParent() prune} when this container has no remaining dockables.
+	 *        {@code true} to {@link #prune() prune} when this container has no remaining dockables.
 	 */
 	void setPruneWhenEmpty(boolean pruneWhenEmpty);
+
+	/**
+	 * Removes or simplifies this container if it is no longer needed, and {@link #doPruneWhenEmpty() pruning} is enabled.
+	 * <ul>
+	 *     <li>A leaf with no dockables is removed from its parent.</li>
+	 *     <li>A branch with no children is removed from its parent.</li>
+	 *     <li>A branch with a single child is replaced by that child in its parent.</li>
+	 * </ul>
+	 * This is done automatically as dockables and containers are removed, except while
+	 * {@link software.coley.bentofx.Bento#suspendPruning(Runnable) suspended}. This method itself does not check for suspension.
+	 *
+	 * @return {@code true} when the layout was changed.
+	 */
+	boolean prune();
 
 	/**
 	 * @return Self, cast to region.

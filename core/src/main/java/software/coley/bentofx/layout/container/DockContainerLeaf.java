@@ -195,7 +195,7 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 			bento.events().fire(new DockEvent.DockableRemoved(dockable, this));
 
 			// Prune from parent layout if we're empty and set to auto-prune.
-			if (doPruneWhenEmpty() && dockables.isEmpty()) removeFromParent();
+			if (dockables.isEmpty()) bento.requestPrune(this);
 
 			return true;
 		}
@@ -237,6 +237,11 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 
 		// If there are existing dockables, check if the DnD behavior allows the dockable to be placed here.
 		return bento.getDragDropBehavior().canReceiveDockable(this, receivedSide, dockable);
+	}
+
+	@Override
+	public boolean prune() {
+		return doPruneWhenEmpty() && dockables.isEmpty() && removeFromParent();
 	}
 
 	@Override

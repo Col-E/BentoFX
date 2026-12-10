@@ -176,15 +176,7 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 			bento.events().fire(new DockEvent.ContainerChildRemoved(this, child));
 
 			// Propagate scene graph simplification upwards.
-			//  - Empty branches are pruned.
-			//  - Single child branches are replaced with their child.
-			if (doPruneWhenEmpty()) {
-				if (childContainers.isEmpty()) {
-					removeFromParent();
-				} else if (childContainers.size() == 1 && parent != null) {
-					parent.replaceContainer(this, childContainers.getFirst());
-				}
-			}
+			bento.requestPrune(this);
 
 			return true;
 		}
@@ -527,37 +519,32 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 
 	@Override
 	public boolean removeDockable(Dockable dockable) {
-		DockContainer updatedContainer = null;
+		// The child container prunes itself when appropriate.
 		for (DockContainer container : childContainers)
-			if (container.removeDockable(dockable)) {
-				updatedContainer = container;
-				break;
-			}
-
-		if (updatedContainer != null) {
-			if (updatedContainer.doPruneWhenEmpty() && updatedContainer.getDockables().isEmpty())
-				removeContainer(updatedContainer);
-			return true;
-		}
+			if (container.removeDockable(dockable))
+				return true;
 
 		return false;
 	}
 
 	@Override
 	public boolean closeDockable(Dockable dockable) {
-		DockContainer updatedContainer = null;
+		// The child container prunes itself when appropriate.
 		for (DockContainer container : childContainers)
-			if (container.closeDockable(dockable)) {
-				updatedContainer = container;
-				break;
-			}
+			if (container.closeDockable(dockable))
+				return true;
 
-		if (updatedContainer != null) {
-			if (updatedContainer.doPruneWhenEmpty() && updatedContainer.getDockables().isEmpty())
-				removeContainer(updatedContainer);
-			return true;
-		}
+		return false;
+	}
 
+	@Override
+	public boolean prune() {
+		if (!doPruneWhenEmpty())
+			return false;
+		if (childContainers.isEmpty())
+			return removeFromParent();
+		if (childContainers.size() == 1 && parent != null)
+			return parent.replaceContainer(this, childContainers.getFirst());
 		return false;
 	}
 
