@@ -1,14 +1,11 @@
 package software.coley.bentofx.building;
 
-import javafx.collections.ObservableList;
-import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.Rectangle2D;
 import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.layout.Region;
 import javafx.scene.robot.Robot;
-import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +15,9 @@ import software.coley.bentofx.dockable.Dockable;
 import software.coley.bentofx.layout.container.DockContainerLeaf;
 import software.coley.bentofx.layout.container.DockContainerLeafMenuFactory;
 import software.coley.bentofx.layout.container.DockContainerRootBranch;
+import software.coley.bentofx.util.BentoUtils;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -157,6 +156,47 @@ public class StageBuilding {
 		leaf.addDockable(dockable);
 
 		// Create new stage/scene for the dockable to spawn in.
+		DragDropStage stage = newStageForRoot(sourceScene, root, width, height);
+
+		// Position the stage at the mouse position, if enabled.
+		if (applyMousePosition) {
+			final Robot robot = new Robot();
+			final Point2D mousePosition = robot.getMousePosition();
+
+			// Fit the stage on a screen.
+			// We don't want a new stage that spawns on the bottom or right edge of the screen to be inaccessible.
+			Rectangle2D bounds = new Rectangle2D(mousePosition.getX(), mousePosition.getY(), width, height);
+			Rectangle2D fitted = BentoUtils.fitToScreens(bounds, BentoUtils.getScreenBounds());
+			stage.setX(fitted.getMinX());
+			stage.setY(fitted.getMinY());
+		}
+
+		// Do final setup for the leaf, if any was provided.
+		if (leafSetup != null)
+			leafSetup.accept(leaf);
+
+		return stage;
+	}
+
+	/**
+	 * Create a new stage for the given root.
+	 * <p>
+	 * The stage is not positioned, and is sized to fit the given scene size.
+	 *
+	 * @param sourceScene
+	 * 		Original scene to copy state from.
+	 * @param root
+	 * 		Root branch to place into the resulting stage. Must not be displayed elsewhere.
+	 * @param width
+	 * 		Preferred scene width.
+	 * @param height
+	 * 		Preferred scene height.
+	 *
+	 * @return Newly created stage.
+	 */
+	public DragDropStage newStageForRoot(@Nullable Scene sourceScene,
+	                                     DockContainerRootBranch root,
+	                                     double width, double height) {
 		Region region = root.asRegion();
 		Stage sourceStage = sourceScene == null ? null : (Stage) sourceScene.getWindow();
 		DragDropStage stage = stageFactory.newStage(sourceStage);
@@ -167,33 +207,33 @@ public class StageBuilding {
 		if (sourceScene != null)
 			initializeFromSource(sourceScene, scene, sourceStage, stage, applySourceAsOwner);
 
-		// Position the stage at the mouse position, if enabled.
-		if (applyMousePosition) {
-			final Robot robot = new Robot();
-			final Point2D mousePosition = robot.getMousePosition();
+		return stage;
+	}
 
-			// Clamp the position to the screen bounds.
-			// We don't want a new stage that spawns on the bottom or right edge of the screen to be inaccessible.
-			double x = mousePosition.getX();
-			double y = mousePosition.getY();
-			ObservableList<Screen> screens = Screen.getScreensForRectangle(x, y, x + 1, y + 1);
-			if (!screens.isEmpty()) {
-				final Bounds dockableContainerBounds = leaf.getBoundsInLocal();
-				final Rectangle2D screenBounds = screens.getFirst().getVisualBounds();
-				final double maxX = screenBounds.getMaxX() - dockableContainerBounds.getWidth();
-				final double maxY = screenBounds.getMaxY() - dockableContainerBounds.getHeight();
-				x = Math.min(x, maxX);
-				y = Math.min(y, maxY);
-			}
+	/**
+	 * Create a new stage for the given root, with the given bounds.
+	 *
+	 * @param sourceScene
+	 * 		Original scene to copy state from.
+	 * @param root
+	 * 		Root branch to place into the resulting stage. Must not be displayed elsewhere.
+	 * @param bounds
+	 * 		Bounds of the stage, in the same terms as {@link Window#getX()}, {@link Window#getY()},
+	 *        {@link Window#getWidth()}, and {@link Window#getHeight()}. These include the window decorations.
+	 *
+	 * @return Newly created stage.
+	 */
+	public DragDropStage newStageForRoot(@Nullable Scene sourceScene,
+	                                     DockContainerRootBranch root,
+	                                     Rectangle2D bounds) {
+		Rectangle2D fitted = BentoUtils.fitToScreens(bounds, BentoUtils.getScreenBounds());
+		DragDropStage stage = newStageForRoot(sourceScene, root, fitted.getWidth(), fitted.getHeight());
 
-			stage.setX(x);
-			stage.setY(y);
-		}
-
-		// Do final setup for the leaf, if any was provided.
-		if (leafSetup != null)
-			leafSetup.accept(leaf);
-
+		// Explicitly set size, which also prevents the stage from sizing itself to its scene.
+		stage.setX(fitted.getMinX());
+		stage.setY(fitted.getMinY());
+		stage.setWidth(fitted.getWidth());
+		stage.setHeight(fitted.getHeight());
 		return stage;
 	}
 

@@ -6,12 +6,14 @@ import javafx.beans.value.ObservableValue;
 import javafx.css.Selector;
 import javafx.geometry.Orientation;
 import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
 import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
+import javafx.stage.Screen;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.control.HeaderPane;
 
@@ -159,6 +161,49 @@ public class BentoUtils {
 	}
 
 	/**
+	 * @return Bounds of all screens in the current environment. The primary screen is always first.
+	 */
+	public static List<Rectangle2D> getScreenBounds() {
+		Screen primary = Screen.getPrimary();
+		List<Rectangle2D> bounds = new ArrayList<>();
+		bounds.add(primary.getVisualBounds());
+		for (Screen screen : Screen.getScreens())
+			if (screen != primary)
+				bounds.add(screen.getVisualBounds());
+		return bounds;
+	}
+
+	/**
+	 * Moves the given bounds so that they are fully within one of the given screens.
+	 *
+	 * @param bounds
+	 * 		Bounds of some window.
+	 * @param screens
+	 * 		Bounds of the areas the window can be placed within. Must not be empty. The first should be the primary screen.
+	 *
+	 * @return Bounds that are fully within one of the given screens, and shrunk if they are larger than that screen.
+	 */
+	public static Rectangle2D fitToScreens(Rectangle2D bounds, List<Rectangle2D> screens) {
+		Rectangle2D screen = screens.getFirst();
+		double largestOverlap = 0;
+		for (Rectangle2D candidate : screens) {
+			double overlapWidth = Math.min(bounds.getMaxX(), candidate.getMaxX()) - Math.max(bounds.getMinX(), candidate.getMinX());
+			double overlapHeight = Math.min(bounds.getMaxY(), candidate.getMaxY()) - Math.max(bounds.getMinY(), candidate.getMinY());
+			double overlap = Math.max(0, overlapWidth) * Math.max(0, overlapHeight);
+			if (overlap > largestOverlap) {
+				largestOverlap = overlap;
+				screen = candidate;
+			}
+		}
+
+		double width = Math.min(bounds.getWidth(), screen.getWidth());
+		double height = Math.min(bounds.getHeight(), screen.getHeight());
+		double x = Math.clamp(bounds.getMinX(), screen.getMinX(), screen.getMaxX() - width);
+		double y = Math.clamp(bounds.getMinY(), screen.getMinY(), screen.getMaxY() - height);
+		return new Rectangle2D(x, y, width, height);
+	}
+
+	/**
 	 * Schedules some action to be run later when a {@link Node} is attached to a {@link Scene}.
 	 *
 	 * @param node
@@ -193,7 +238,7 @@ public class BentoUtils {
 						//requestLayout to execute the queued action so that they aren't
 						//idling until another layout pass occurs.
 						//Another layout pass being the user moving a divider, collapsing a header, etc.
-						if(node instanceof Parent parent){
+						if (node instanceof Parent parent) {
 							Runnable postListener = new Runnable() {
 								@Override
 								public void run() {
