@@ -76,6 +76,18 @@ It outlines capabilities like whether the `Header` can be draggable, where it ca
 display,
 and the associated JavaFX `Node` to display when placed into a `DockContainerLeaf`.
 
+Anything else your application needs to keep with a dockable can go in `Dockable#getProperties()`, a map that works
+like `Node#getProperties()`.
+
+### Identifiers
+
+Containers and dockables each have a string identifier. Give them your own when building them
+_(`builder.leaf("workspace-tools")`, `builder.dockable("readme")`)_, or leave it out and one is generated.
+
+Identifiers must be unique within a `Bento`, across containers **and** dockables. Drag-and-drop and `bento.search()`
+look things up by identifier, and return the first match. Generated identifiers are different on every run, so
+anything your application declares and needs to recognize later should be given a fixed identifier.
+
 ## Example
 
 ![containers](assets/example.png)
@@ -176,4 +188,4 @@ stage.show();
 
 For a more real-world example you can check out [Recaf](https://github.com/Col-E/Recaf/)
 
-![containers](assets/example-recaf.png)
+![recaf](assets/example-recaf.png)
