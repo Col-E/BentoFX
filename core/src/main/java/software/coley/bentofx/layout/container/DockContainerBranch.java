@@ -6,6 +6,7 @@ import javafx.css.Selector;
 import javafx.geometry.Orientation;
 import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.layout.Region;
 import javafx.scene.control.SplitPane;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
@@ -17,7 +18,7 @@ import software.coley.bentofx.util.BentoUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.DoubleSupplier;
+import java.util.function.ToDoubleFunction;
 
 /**
  * A container that holds other containers as resizable children.
@@ -191,101 +192,169 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 	}
 
 	/**
+	 * Sets the size of a child container.
+	 *
 	 * @param child
 	 * 		A child container within this container.
 	 * @param size
 	 * 		Size in pixels to set the child container width or height to <i>(Depending on {@link #getOrientation()})</i>
 	 *
-	 * @return {@code true} when updated.
+	 * @return {@code true} when updated. {@code false} when the child was not found, or the request was delayed.
+	 *
+	 * @see #getContainerSizePx(DockContainer)
 	 */
 	public boolean setContainerSizePx(DockContainer child, double size) {
-		return setContainerSizePx0(child, () -> size, true);
-	}
-
-	private boolean setContainerSizePx0(DockContainer child, DoubleSupplier size, boolean remember) {
 		// If the container is collapsed, update the size it will take up when it becomes uncollapsed.
-		// This is checked again when a delayed request runs, since the container may have been collapsed since.
-		if (remember && child instanceof DockContainerLeaf leaf && leaf.isCollapsed()) {
-			leaf.setUncollapsedSize(size.getAsDouble());
+		// This is done immediately and not delayed, so that it is in place before any expand request.
+		if (child instanceof DockContainerLeaf leaf && leaf.isCollapsed()) {
+			leaf.setUncollapsedSize(size);
 			return true;
 		}
 
+		return setContainerSize0(child, branch -> size, true);
+	}
+
+	/**
+	 * Sets the size of a child container as a share of this container.
+	 * Otherwise, the same as {@link #setContainerSizePx(DockContainer, double)}.
+	 *
+	 * @param child
+	 * 		A child container within this container.
+	 * @param percent
+	 * 		Size as a fraction, {@code 0} to {@code 1}, of the total width/height of the container directly holding the child
+	 * 		<i>(Depending on {@link #getOrientation()})</i>
+	 *
+	 * @return {@code true} when updated. {@code false} when the child was not found, or the request was delayed.
+	 *
+	 * @see #getContainerSizePercent(DockContainer)
+	 */
+	public boolean setContainerSizePercent(DockContainer child, double percent) {
+		return setContainerSize0(child, branch -> percent * branch.getLength(), true);
+	}
+
+	/**
+	 * @param child
+	 * 		Container to set the size of.
+	 * @param size
+	 * 		Computes the size in pixels, given the branch that directly holds the child.
+	 * @param remember
+	 * 		{@code true} if a collapsed container should only remember the size, instead of being resized.
+	 *
+	 * @return {@code true} when updated.
+	 */
+	private boolean setContainerSize0(DockContainer child, ToDoubleFunction<DockContainerBranch> size, boolean remember) {
 		// We rely on knowing the current layout sizes for this implementation, so we need to delegate
 		// any requests to this method to later when the layout for this container and all children
-		// has been computed. The size is a supplier so that sizes derived from the layout are
-		// also read at that later point, and not before.
+		// has been computed. The size is computed at that later point as well, for the same reason.
 		if (getScene() == null) {
-			addQueue(() -> setContainerSizePx0(child, size, remember));
+			addQueue(() -> setContainerSize0(child, size, remember));
 			return false;
 		}
 
 		int i = childContainers.indexOf(child);
-		if (i >= 0) {
-			Orientation orientation = getOrientation();
-
-			// When we set the size of the container we need to consider the divider as part of the size.
-			// Dividers get set to positions by their center point. So if we have a 8px wide divider, that
-			// is 4px that implicitly acts as padding to our container that we need to accommodate for.
-			Node divider = getChildren().stream()
-					.filter(DIVIDER_SELECTOR::applies)
-					.findFirst().orElse(null);
-			if (divider == null)
-				return false;
-			double dividerSize = orientation == Orientation.VERTICAL ?
-					divider.getLayoutBounds().getHeight() :
-					divider.getLayoutBounds().getWidth();
-			double adjustedSize = size.getAsDouble() + dividerSize / 2;
-
-			// Calculate the ratio we need to support setting the container to the requested size even
-			// though split-pane only offers percentage setters.
-			double max = orientation == Orientation.HORIZONTAL ? getWidth() : getHeight();
-			double ratio = Math.clamp(adjustedSize / max, 0, 1);
-			if (i == 0 && childContainers.size() > 1) {
-				// Child is first, move the first divider if one exists
-				setDividerPosition(0, ratio);
-			} else if (i > 0 && i == childContainers.size() - 1) {
-				// Child is last, move the last divider if one exists
-				setDividerPosition(i - 1, 1 - ratio);
-			}
-			return true;
-		} else {
+		if (i < 0) {
 			// Try and see if any child container has the given container and set its size.
 			for (DockContainer childContainer : childContainers)
-				if (childContainer instanceof DockContainerBranch childBranch && childBranch.setContainerSizePx0(child, size, remember))
+				if (childContainer instanceof DockContainerBranch childBranch && childBranch.setContainerSize0(child, size, remember))
 					return true;
+			return false;
 		}
-		return false;
+
+		// A request that was delayed may have been made before the child got collapsed.
+		if (remember && child instanceof DockContainerLeaf leaf && leaf.isCollapsed()) {
+			leaf.setUncollapsedSize(size.applyAsDouble(this));
+			return true;
+		}
+
+		// When we set the size of the container we need to consider the divider as part of the size.
+		// Dividers get set to positions by their center point. So if we have a 8px wide divider, that
+		// is 4px that implicitly acts as padding to our container that we need to accommodate for.
+		// The dividers are created by the split-pane skin, which does not exist until we are displayed.
+		// If there are no dividers because we only have one child, then there is nothing for us to adjust.
+		Node divider = getChildren().stream()
+				.filter(DIVIDER_SELECTOR::applies)
+				.findFirst().orElse(null);
+		if (divider == null) {
+			if (childContainers.size() > 1)
+				addQueue(() -> setContainerSize0(child, size, remember));
+			return false;
+		}
+		double dividerSize = getOrientation() == Orientation.VERTICAL ?
+				divider.getLayoutBounds().getHeight() :
+				divider.getLayoutBounds().getWidth();
+
+		// Divider positions are a ratio of the whole length of this container. A container is bounded by the
+		// dividers on each side, and the first/last containers by the edges of this container.
+		// Where the edges are is measured from the start of this container, to the center of the divider.
+		double length = getLength();
+		double requestedSize = size.applyAsDouble(this);
+		if (i < childContainers.size() - 1) {
+			double leadingEdge = i == 0 ? -dividerSize / 2 : getDividerPositions()[i - 1] * length;
+			double position = (leadingEdge + requestedSize + dividerSize) / length;
+			setDividerPosition(i, Math.clamp(position, 0, 1));
+		} else {
+			double trailingEdge = length + dividerSize / 2;
+			double position = (trailingEdge - requestedSize - dividerSize) / length;
+			setDividerPosition(i - 1, Math.clamp(position, 0, 1));
+		}
+		return true;
 	}
 
 	/**
 	 * @param child
 	 * 		A child container within this container.
-	 * @param percent
-	 * 		Size in percentage of the total width/height of this container to set the child container to <i>(Depending on {@link #getOrientation()})</i>
 	 *
-	 * @return {@code true} when updated.
+	 * @return Current size in pixels of the child container's width or height <i>(Depending on {@link #getOrientation()})</i>.
+	 * {@link Double#NaN} if the child was not found, or the container has not been laid out yet.
+	 *
+	 * @see #setContainerSizePx(DockContainer, double)
 	 */
-	public boolean setContainerSizePercent(DockContainer child, double percent) {
-		// TODO: This does not need to be queued in the same way the SizePx does however...
-		//  - when the child is collapsed we need to determine how to persist the percent
-		//    so that when it uncollapses the percentage is correct.
+	public double getContainerSizePx(DockContainer child) {
+		DockContainerBranch owner = findOwner(child);
+		if (owner == null || owner.getLength() <= 0)
+			return Double.NaN;
+		Region region = child.asRegion();
+		return owner.getOrientation() == Orientation.HORIZONTAL ? region.getWidth() : region.getHeight();
+	}
 
-		int i = childContainers.indexOf(child);
-		if (i >= 0) {
-			if (i == 0 && childContainers.size() > 1) {
-				// Child is first, move the first divider if one exists
-				setDividerPosition(0, percent);
-			} else if (i > 0 && i == childContainers.size() - 1) {
-				// Child is last, move the last divider if one exists
-				setDividerPosition(i - 1, 1 - percent);
+	/**
+	 * @param child
+	 * 		A child container within this container.
+	 *
+	 * @return Current size of the child container as a fraction, {@code 0} to {@code 1}, of the total width/height of
+	 * the container directly holding it. {@link Double#NaN} if the child was not found, or the container has not been laid out yet.
+	 *
+	 * @see #setContainerSizePercent(DockContainer, double)
+	 */
+	public double getContainerSizePercent(DockContainer child) {
+		DockContainerBranch owner = findOwner(child);
+		return owner == null ? Double.NaN : getContainerSizePx(child) / owner.getLength();
+	}
+
+	/**
+	 * @param child
+	 * 		A container.
+	 *
+	 * @return This container if it directly holds the given child, or the nested container that does. {@code null} if not found.
+	 */
+	@Nullable
+	private DockContainerBranch findOwner(DockContainer child) {
+		if (childContainers.contains(child))
+			return this;
+		for (DockContainer childContainer : childContainers)
+			if (childContainer instanceof DockContainerBranch childBranch) {
+				DockContainerBranch owner = childBranch.findOwner(child);
+				if (owner != null)
+					return owner;
 			}
-		} else {
-			// Try and see if any child container has the given container and set its size.
-			for (DockContainer childContainer : childContainers)
-				if (childContainer instanceof DockContainerBranch childBranch && childBranch.setContainerSizePercent(child, percent))
-					return true;
-		}
-		return false;
+		return null;
+	}
+
+	/**
+	 * @return Length of this container along the axis of its {@link #getOrientation() orientation}.
+	 */
+	private double getLength() {
+		return getOrientation() == Orientation.HORIZONTAL ? getWidth() : getHeight();
 	}
 
 	/**
@@ -413,24 +482,16 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 		// Toggle collapse state and update the dimensions of the child to only show the headers.
 		if (collapse) {
 			child.setCollapsedState(true);
-			setContainerSizePx0(child, child::getCollapsedSize, false);
+			setContainerSize0(child, branch -> child.getCollapsedSize(), false);
 			setContainerResizable(child, false);
 		} else {
 			// The remembered size is cleared by the state change, so read it first.
 			double originalSize = child.getUncollapsedSize();
 			child.setCollapsedState(false);
-			setContainerSizePx0(child, () -> Double.isNaN(originalSize) ? defaultUncollapsedSize() : originalSize, false);
+			setContainerSize0(child, branch -> Double.isNaN(originalSize) ? branch.getLength() * DEFAULT_UNCOLLAPSED_RATIO : originalSize, false);
 			setContainerResizable(child, true);
 		}
 		return true;
-	}
-
-	/**
-	 * @return Size to give a container being uncollapsed when no size to restore is known.
-	 */
-	private double defaultUncollapsedSize() {
-		double max = getOrientation() == Orientation.HORIZONTAL ? getWidth() : getHeight();
-		return max * DEFAULT_UNCOLLAPSED_RATIO;
 	}
 
 	/**
@@ -520,8 +581,10 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 		super.layoutChildren();
 
 		if (queue != null) {
-			queue.forEach(Runnable::run);
+			// Actions may queue more actions, those wait for the next layout.
+			List<Runnable> pending = queue;
 			queue = null;
+			pending.forEach(Runnable::run);
 		}
 	}
 
