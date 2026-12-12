@@ -50,6 +50,13 @@ subprojects {
         systemProperty 'junit.jupiter.execution.parallel.enabled', true
         systemProperty 'junit.jupiter.execution.parallel.mode.default', 'concurrent'
 
+        // Run JavaFX tests headless so they work on CI runners without a display.
+        systemProperty 'testfx.robot', 'glass'
+        systemProperty 'testfx.headless', 'true'
+        systemProperty 'glass.platform', 'Monocle'
+        systemProperty 'monocle.platform', 'Headless'
+        systemProperty 'prism.order', 'sw'
+
         testLogging {
             showStandardStreams = true
             events "passed", "skipped", "failed"

@@ -9,8 +9,6 @@ apply from: '../gradle/publishing.gradle'
 
 javadoc {
     options {
-        // Only the public API exposed in module-info.java; configure Javadoc
-        // to match it.
         showFromPublic()
         addBooleanOption('Xdoclint:all,-missing', true)
     }
@@ -32,15 +30,6 @@ dependencies {
     testImplementation libs.testfx
     testImplementation libs.testfx.core
     testRuntimeOnly libs.testfx.monocle
-}
-
-// Run JavaFX tests headless so they work on CI runners without a display.
-test {
-    systemProperty 'testfx.robot', 'glass'
-    systemProperty 'testfx.headless', 'true'
-    systemProperty 'glass.platform', 'Monocle'
-    systemProperty 'monocle.platform', 'Headless'
-    systemProperty 'prism.order', 'sw'
 }
 
 buildConfig {
