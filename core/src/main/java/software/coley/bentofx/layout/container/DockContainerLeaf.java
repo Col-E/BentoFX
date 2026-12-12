@@ -209,20 +209,36 @@ public non-sealed class DockContainerLeaf extends StackPane implements DockConta
 
 	@Override
 	public boolean closeDockable(Dockable dockable) {
-		if (dockable.isClosable() && dockables.contains(dockable)) {
-			dockable.fireCloseListeners();
+		return close(dockable, false);
+	}
 
-			// Notify event listeners this dockable will close
-			final DockEvent.DockableClosing event = new DockEvent.DockableClosing(dockable, this);
-			bento.events().fire(event);
+	@Override
+	public boolean forceCloseDockable(Dockable dockable) {
+		return close(dockable, true);
+	}
 
-			if (event.isCancelled())
-				return false;
+	/**
+	 * @param dockable
+	 * 		Dockable to close and then remove.
+	 * @param force
+	 *        {@code true} to close even if the dockable is not closable, or the closing event gets cancelled.
+	 *
+	 * @return {@code true} when removed.
+	 */
+	private boolean close(Dockable dockable, boolean force) {
+		if (!dockables.contains(dockable) || (!force && !dockable.isClosable()))
+			return false;
 
-			return removeDockable(dockable);
-		}
+		dockable.fireCloseListeners();
 
-		return false;
+		// Notify event listeners this dockable will close
+		final DockEvent.DockableClosing event = new DockEvent.DockableClosing(dockable, this);
+		bento.events().fire(event);
+
+		if (event.isCancelled() && !force)
+			return false;
+
+		return removeDockable(dockable);
 	}
 
 	/**

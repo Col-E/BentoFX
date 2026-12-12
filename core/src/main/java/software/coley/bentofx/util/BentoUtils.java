@@ -168,7 +168,7 @@ public class BentoUtils {
 		List<Rectangle2D> bounds = new ArrayList<>();
 		bounds.add(primary.getVisualBounds());
 		for (Screen screen : Screen.getScreens())
-			if (screen != primary)
+			if (!screen.equals(primary))
 				bounds.add(screen.getVisualBounds());
 		return bounds;
 	}

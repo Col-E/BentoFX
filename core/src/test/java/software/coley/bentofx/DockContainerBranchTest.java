@@ -106,6 +106,27 @@ class DockContainerBranchTest {
 		});
 	}
 
+	@Test
+	void forceClosingThroughAnAncestorIgnoresClosableAndPrunes() throws Exception {
+		onFxThread(() -> {
+			var building = new Bento().dockBuilding();
+			var root = building.root("root");
+			var leafA = building.leaf("leafA");
+			var leafB = building.leaf("leafB");
+			root.addContainers(leafA, leafB);
+			var a1 = building.dockable("a1");
+			a1.setClosable(false);
+			leafA.addDockable(a1);
+			leafB.addDockable(building.dockable("b1"));
+
+			assertThat(root.closeDockable(a1)).isFalse();
+			assertThat(root.getChildContainers()).containsExactly(leafA, leafB);
+
+			assertThat(root.forceCloseDockable(a1)).isTrue();
+			assertThat(root.getChildContainers()).containsExactly(leafB);
+		});
+	}
+
 	/**
 	 * Reading and setting the sizes of child containers.
 	 */

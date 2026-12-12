@@ -182,4 +182,15 @@ public sealed interface DockEvent {
 	 */
 	record DockableParentChanged(Dockable dockable, @Nullable DockContainerLeaf priorParent,
 	                             @Nullable DockContainerLeaf newParent) implements DockEvent {}
+
+	/**
+	 * Event for when a layout starts being restored, such as when loaded from a file.
+	 */
+	record LayoutRestoring() implements DockEvent {}
+
+	/**
+	 * Event for when a layout has finished being restored, following {@link LayoutRestoring}.
+	 * This gets fired even if the layout restoration failed to indicate that the restoration process has completed.
+	 */
+	record LayoutRestored() implements DockEvent {}
 }

@@ -121,6 +121,16 @@ public sealed interface DockContainer extends BentoBacked, Identifiable permits 
 	boolean closeDockable(Dockable dockable);
 
 	/**
+	 * Like {@link #closeDockable(Dockable)}, but forces closure regardless of whether the dockable is marked as closable.
+	 *
+	 * @param dockable
+	 * 		Dockable to close and then remove.
+	 *
+	 * @return {@code true} when removed.
+	 */
+	boolean forceCloseDockable(Dockable dockable);
+
+	/**
 	 * Remove this container within the {@link #getParentContainer() parent container}.
 	 *
 	 * @return {@code true} when removed.

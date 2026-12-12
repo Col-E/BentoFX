@@ -77,6 +77,8 @@ public class EventBus {
 			}
 			case DockEvent.RootContainerAdded rootContainerAdded -> {}
 			case DockEvent.RootContainerRemoved rootContainerRemoved -> {}
+			case DockEvent.LayoutRestoring layoutRestoring -> {}
+			case DockEvent.LayoutRestored layoutRestored -> {}
 		}
 	}
 

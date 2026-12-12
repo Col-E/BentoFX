@@ -329,4 +329,114 @@ class DockContainerLeafTest {
 			leafD.addDockable(d1);
 		}
 	}
+
+	/**
+	 * Closing a dockable runs its close listeners and fires {@link DockEvent.DockableClosing}.
+	 * A forced close does so too, but cannot be refused.
+	 */
+	@Nested
+	class Closing {
+		private Bento bento;
+		private DockContainerLeaf leaf;
+		private Dockable dockable;
+		private List<String> log;
+
+		@Test
+		void closingRemovesTheDockableAfterNotifying(FxRobot robot) {
+			robot.interact(() -> {
+				build(true);
+
+				assertThat(leaf.closeDockable(dockable)).isTrue();
+
+				assertThat(leaf.getDockables()).isEmpty();
+				assertThat(log).containsExactly("listener", "closing", "removed");
+			});
+		}
+
+		@Test
+		void closingRefusesADockableThatIsNotClosable(FxRobot robot) {
+			robot.interact(() -> {
+				build(false);
+
+				assertThat(leaf.closeDockable(dockable)).isFalse();
+
+				assertThat(leaf.getDockables()).containsExactly(dockable);
+				assertThat(log).isEmpty();
+			});
+		}
+
+		@Test
+		void closingCanBeCancelled(FxRobot robot) {
+			robot.interact(() -> {
+				build(true);
+				cancelClosing();
+
+				assertThat(leaf.closeDockable(dockable)).isFalse();
+
+				assertThat(leaf.getDockables()).containsExactly(dockable);
+				assertThat(log).containsExactly("listener", "closing");
+			});
+		}
+
+		@Test
+		void forceClosingRemovesADockableThatIsNotClosable(FxRobot robot) {
+			robot.interact(() -> {
+				build(false);
+
+				assertThat(leaf.forceCloseDockable(dockable)).isTrue();
+
+				assertThat(leaf.getDockables()).isEmpty();
+				assertThat(log).containsExactly("listener", "closing", "removed");
+			});
+		}
+
+		@Test
+		void forceClosingIgnoresCancellation(FxRobot robot) {
+			robot.interact(() -> {
+				build(true);
+				cancelClosing();
+
+				assertThat(leaf.forceCloseDockable(dockable)).isTrue();
+
+				assertThat(leaf.getDockables()).isEmpty();
+				assertThat(log).containsExactly("listener", "closing", "removed");
+			});
+		}
+
+		@Test
+		void forceClosingADockableOfAnotherContainerDoesNothing(FxRobot robot) {
+			robot.interact(() -> {
+				build(true);
+				DockContainerLeaf other = bento.dockBuilding().leaf("other");
+
+				assertThat(other.forceCloseDockable(dockable)).isFalse();
+
+				assertThat(leaf.getDockables()).containsExactly(dockable);
+				assertThat(log).isEmpty();
+			});
+		}
+
+		private void cancelClosing() {
+			bento.events().addEventListener(event -> {
+				if (event instanceof DockEvent.DockableClosing closing)
+					closing.cancel();
+			});
+		}
+
+		private void build(boolean closable) {
+			bento = new Bento();
+			log = new ArrayList<>();
+			leaf = bento.dockBuilding().leaf("leaf");
+			dockable = bento.dockBuilding().dockable("dockable");
+			dockable.setClosable(closable);
+			dockable.addCloseListener((path, closed) -> log.add("listener"));
+			leaf.addDockable(dockable);
+			bento.events().addEventListener(event -> {
+				if (event instanceof DockEvent.DockableClosing)
+					log.add("closing");
+				else if (event instanceof DockEvent.DockableRemoved)
+					log.add("removed");
+			});
+		}
+	}
 }

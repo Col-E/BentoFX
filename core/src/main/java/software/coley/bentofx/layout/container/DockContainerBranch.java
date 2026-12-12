@@ -594,6 +594,16 @@ public non-sealed class DockContainerBranch extends SplitPane implements DockCon
 	}
 
 	@Override
+	public boolean forceCloseDockable(Dockable dockable) {
+		// The child container prunes itself when appropriate.
+		for (DockContainer container : childContainers)
+			if (container.forceCloseDockable(dockable))
+				return true;
+
+		return false;
+	}
+
+	@Override
 	public boolean prune() {
 		if (!doPruneWhenEmpty())
 			return false;
