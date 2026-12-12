@@ -10,5 +10,6 @@ module bento.fx.persistence {
     requires transitive bento.fx;
     requires javafx.graphics;
 
+    exports software.coley.bentofx.persistence;
     exports software.coley.bentofx.persistence.model;
 }

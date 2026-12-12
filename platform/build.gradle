@@ -21,6 +21,8 @@ dependencies {
         api libs.bundles.annotations
         api libs.bundles.test.runtime
 
+        api libs.gson
+
         api libs.junit.api
         api libs.junit.engine
         api libs.junit.params
