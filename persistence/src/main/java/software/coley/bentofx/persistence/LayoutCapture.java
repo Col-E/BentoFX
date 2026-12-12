@@ -22,11 +22,8 @@ import software.coley.bentofx.persistence.model.RootData;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /**
  * Reads the layout of a {@link Bento} into a {@link LayoutSnapshot}.
@@ -64,7 +61,7 @@ public final class LayoutCapture {
 		List<DockContainerRootBranch> roots = bento.getRootContainers().stream()
 				.sorted(Comparator.comparing(DockContainerRootBranch::getIdentifier))
 				.toList();
-		requireUniqueIdentifiers(roots);
+		LiveIndex.of(roots, "saved"); // Validates unique identifier usage.
 
 		LayoutCapture capture = new LayoutCapture(hooks, windowStates);
 		List<RootData> rootData = new ArrayList<>();
@@ -220,44 +217,5 @@ public final class LayoutCapture {
 			throw new LayoutPersistenceException("Saving the " + kind + " '" + id + "' failed in a hook: " + e, e);
 		}
 		return builder.build();
-	}
-
-	/**
-	 * @param roots
-	 * 		Roots to check.
-	 *
-	 * @throws LayoutPersistenceException
-	 * 		When an identifier is used more than once.
-	 */
-	private static void requireUniqueIdentifiers(List<DockContainerRootBranch> roots) throws LayoutPersistenceException {
-		Map<String, List<String>> owners = new LinkedHashMap<>();
-		for (DockContainerRootBranch root : roots)
-			collectOwners(root, "root", owners);
-
-		String clashes = owners.entrySet().stream()
-				.filter(e -> e.getValue().size() > 1)
-				.map(e -> "'" + e.getKey() + "' is used by " + String.join(", ", e.getValue()))
-				.collect(Collectors.joining("; "));
-		if (!clashes.isEmpty())
-			throw new LayoutPersistenceException("The layout cannot be saved, since identifiers must be unique: " + clashes);
-	}
-
-	/**
-	 * @param container
-	 * 		Container to collect identifiers from.
-	 * @param kind
-	 * 		Kind of container, for error messages.
-	 * @param owners
-	 * 		Map of identifiers to the kinds of containers that hold them.
-	 */
-	private static void collectOwners(DockContainer container, String kind, Map<String, List<String>> owners) {
-		owners.computeIfAbsent(container.getIdentifier(), k -> new ArrayList<>()).add("a " + kind);
-		switch (container) {
-			case DockContainerBranch branch -> branch.getChildContainers().
-					forEach(c -> collectOwners(c, c instanceof DockContainerBranch ? "branch" : "leaf", owners));
-			case DockContainerLeaf leaf -> leaf.getDockables()
-					.forEach(d -> owners.computeIfAbsent(d.getIdentifier(),
-							k -> new ArrayList<>()).add("a dockable in the leaf '" + leaf.getIdentifier() + "'"));
-		}
 	}
 }
