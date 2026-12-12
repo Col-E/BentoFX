@@ -8,6 +8,7 @@ module bento.fx.persistence {
     requires static org.jspecify;
 
     requires transitive bento.fx;
+    requires javafx.controls;
     requires javafx.graphics;
 
     exports software.coley.bentofx.persistence;

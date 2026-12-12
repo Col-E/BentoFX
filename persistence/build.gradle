@@ -30,5 +30,6 @@ dependencies {
     testImplementation libs.bundles.javafx
     testImplementation libs.testfx
     testImplementation libs.testfx.core
+    testImplementation projects.persistenceGson // Easier to define layouts with JSON than manually building them in code.
     testRuntimeOnly libs.testfx.monocle
 }
