@@ -1,7 +1,9 @@
 package software.coley.bentofx.persistence;
 
 import javafx.application.Platform;
+import javafx.scene.Scene;
 import javafx.scene.control.SplitPane;
+import javafx.stage.Window;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
 import software.coley.bentofx.dockable.Dockable;
@@ -33,9 +35,11 @@ import java.util.stream.Collectors;
  */
 public final class LayoutCapture {
 	private final PersistenceHooks hooks;
+	private final WindowStates windowStates;
 
-	private LayoutCapture(PersistenceHooks hooks) {
+	private LayoutCapture(PersistenceHooks hooks, WindowStates windowStates) {
 		this.hooks = hooks;
+		this.windowStates = windowStates;
 	}
 
 	/**
@@ -43,6 +47,8 @@ public final class LayoutCapture {
 	 * 		Instance to read the layout of.
 	 * @param hooks
 	 * 		Hooks to let the application add its own data.
+	 * @param windowStates
+	 * 		Source of the state of the windows the roots are in.
 	 *
 	 * @return Snapshot of the roots registered with the instance.
 	 *
@@ -51,7 +57,7 @@ public final class LayoutCapture {
 	 * @throws IllegalStateException
 	 * 		When not called on the JavaFX application thread.
 	 */
-	public static LayoutSnapshot capture(Bento bento, PersistenceHooks hooks) throws LayoutPersistenceException {
+	public static LayoutSnapshot capture(Bento bento, PersistenceHooks hooks, WindowStates windowStates) throws LayoutPersistenceException {
 		if (!Platform.isFxApplicationThread())
 			throw new IllegalStateException("The layout must be read on the JavaFX application thread");
 
@@ -60,7 +66,7 @@ public final class LayoutCapture {
 				.toList();
 		requireUniqueIdentifiers(roots);
 
-		LayoutCapture capture = new LayoutCapture(hooks);
+		LayoutCapture capture = new LayoutCapture(hooks, windowStates);
 		List<RootData> rootData = new ArrayList<>();
 		for (DockContainerRootBranch root : roots)
 			rootData.add(capture.root(root));
@@ -77,7 +83,9 @@ public final class LayoutCapture {
 	 * 		When a hook fails.
 	 */
 	private RootData root(DockContainerRootBranch root) throws LayoutPersistenceException {
-		return new RootData(branch(root, null), null);
+		Scene scene = root.getScene();
+		Window window = scene == null ? null : scene.getWindow();
+		return new RootData(branch(root, null), window == null ? null : windowStates.capture(window));
 	}
 
 	/**

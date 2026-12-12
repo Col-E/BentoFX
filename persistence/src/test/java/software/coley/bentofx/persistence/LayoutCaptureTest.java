@@ -30,6 +30,7 @@ import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.model.LayoutSnapshot;
 import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.model.RootData;
+import software.coley.bentofx.persistence.model.WindowData;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -52,10 +53,15 @@ class LayoutCaptureTest {
 	private final List<Stage> stages = new ArrayList<>();
 	private Bento bento;
 	private DockBuilding builder;
+	private WindowStates windowStates;
 
 	@AfterEach
 	void closeStages(FxRobot robot) {
-		robot.interact(() -> stages.forEach(Stage::close));
+		robot.interact(() -> {
+			stages.forEach(Stage::close);
+			if (windowStates != null)
+				windowStates.close();
+		});
 	}
 
 	@ParameterizedTest
@@ -373,7 +379,7 @@ class LayoutCaptureTest {
 						throw failure;
 				}
 			};
-			assertThatThrownBy(() -> LayoutCapture.capture(bento, onContainer))
+			assertThatThrownBy(() -> LayoutCapture.capture(bento, onContainer, windowStates))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("container 'leaf'", "boom").hasCause(failure);
 
@@ -383,7 +389,7 @@ class LayoutCaptureTest {
 					throw failure;
 				}
 			};
-			assertThatThrownBy(() -> LayoutCapture.capture(bento, onDockable))
+			assertThatThrownBy(() -> LayoutCapture.capture(bento, onDockable, windowStates))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("dockable 'dock'", "boom").hasCause(failure);
 		});
@@ -401,7 +407,7 @@ class LayoutCaptureTest {
 					out.put("bad", new Object());
 				}
 			};
-			assertThatThrownBy(() -> LayoutCapture.capture(bento, hooks))
+			assertThatThrownBy(() -> LayoutCapture.capture(bento, hooks, windowStates))
 					.isInstanceOf(LayoutPersistenceException.class).hasMessageContaining("dockable 'dock'");
 		});
 	}
@@ -409,8 +415,40 @@ class LayoutCaptureTest {
 	@Test
 	void theLayoutMustBeReadOnTheFxThread(FxRobot robot) {
 		robot.interact(this::newBento);
-		assertThatThrownBy(() -> LayoutCapture.capture(bento, NO_HOOKS))
+		assertThatThrownBy(() -> LayoutCapture.capture(bento, NO_HOOKS, windowStates))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("JavaFX application thread");
+	}
+
+	@Test
+	void aRootInAWindowIsSavedWithTheWindowState(FxRobot robot) {
+		robot.interact(() -> {
+			newBento();
+			DockContainerRootBranch inWindow = root("shown", leaf("a", "a1"));
+			root("noWindow", leaf("b", "b1"));
+			Stage stage = show(inWindow);
+			stage.setX(120);
+			stage.setY(90);
+			stage.setWidth(700);
+			stage.setHeight(500);
+
+			LayoutSnapshot snapshot = capture();
+
+			assertThat(snapshot.roots()).extracting(RootData::id).containsExactly("noWindow", "shown");
+			assertThat(snapshot.roots().get(0).window()).as("a root that is not in a window").isNull();
+			assertThat(snapshot.roots().get(1).window()).isEqualTo(new WindowData(120, 90, 700, 500, false, null));
+		});
+	}
+
+	@Test
+	void aRootInAWindowThatWasNeverShownHasNoWindowState(FxRobot robot) {
+		robot.interact(() -> {
+			newBento();
+			DockContainerRootBranch root = root("root", leaf("a", "a1"));
+			Stage stage = new Stage();
+			stage.setScene(root.getScene());
+
+			assertThat(capture().roots().getFirst().window()).isNull();
+		});
 	}
 
 	@Test
@@ -424,6 +462,9 @@ class LayoutCaptureTest {
 	private void newBento() {
 		bento = new Bento();
 		builder = bento.dockBuilding();
+		if (windowStates != null)
+			windowStates.close();
+		windowStates = new WindowStates();
 	}
 
 	private DockContainerRootBranch root(String id, DockContainer... children) {
@@ -460,7 +501,7 @@ class LayoutCaptureTest {
 
 	private LayoutSnapshot capture(PersistenceHooks hooks) {
 		try {
-			return LayoutCapture.capture(bento, hooks);
+			return LayoutCapture.capture(bento, hooks, windowStates);
 		} catch (LayoutPersistenceException e) {
 			throw new AssertionError(e);
 		}
@@ -541,7 +582,7 @@ class LayoutCaptureTest {
 	}
 
 	private void assertDuplicateRefused(String... mentioned) {
-		assertThatThrownBy(() -> LayoutCapture.capture(bento, NO_HOOKS))
+		assertThatThrownBy(() -> LayoutCapture.capture(bento, NO_HOOKS, windowStates))
 				.isInstanceOf(LayoutPersistenceException.class)
 				.hasMessageContainingAll(mentioned);
 	}
