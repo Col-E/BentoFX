@@ -174,16 +174,20 @@ public class BentoUtils {
 	}
 
 	/**
-	 * Moves the given bounds so that they are fully within one of the given screens.
+	 * Picks the screen that the given bounds overlap the most.
 	 *
 	 * @param bounds
 	 * 		Bounds of some window.
 	 * @param screens
-	 * 		Bounds of the areas the window can be placed within. Must not be empty. The first should be the primary screen.
+	 * 		Bounds of the screens to choose from. Must not be empty. The first should be the primary screen.
 	 *
-	 * @return Bounds that are fully within one of the given screens, and shrunk if they are larger than that screen.
+	 * @return The screen with the largest overlapping area. When two overlap equally the earlier one is chosen.
+	 * When none overlap, the first screen is returned.
+	 *
+	 * @throws java.util.NoSuchElementException
+	 * 		When there are no screens.
 	 */
-	public static Rectangle2D fitToScreens(Rectangle2D bounds, List<Rectangle2D> screens) {
+	public static Rectangle2D bestScreen(Rectangle2D bounds, List<Rectangle2D> screens) {
 		Rectangle2D screen = screens.getFirst();
 		double largestOverlap = 0;
 		for (Rectangle2D candidate : screens) {
@@ -195,7 +199,22 @@ public class BentoUtils {
 				screen = candidate;
 			}
 		}
+		return screen;
+	}
 
+	/**
+	 * Moves the given bounds so that they are fully within one of the given screens.
+	 * The screen is chosen with {@link #bestScreen(Rectangle2D, List)}.
+	 *
+	 * @param bounds
+	 * 		Bounds of some window.
+	 * @param screens
+	 * 		Bounds of the areas the window can be placed within. Must not be empty. The first should be the primary screen.
+	 *
+	 * @return Bounds that are fully within one of the given screens, and shrunk if they are larger than that screen.
+	 */
+	public static Rectangle2D fitToScreens(Rectangle2D bounds, List<Rectangle2D> screens) {
+		Rectangle2D screen = bestScreen(bounds, screens);
 		double width = Math.min(bounds.getWidth(), screen.getWidth());
 		double height = Math.min(bounds.getHeight(), screen.getHeight());
 		double x = Math.clamp(bounds.getMinX(), screen.getMinX(), screen.getMaxX() - width);

@@ -1,0 +1,149 @@
+{
+  "version": {
+    "major": 1,
+    "minor": 0
+  },
+  "roots": [
+    {
+      "id": "main",
+      "orientation": "VERTICAL",
+      "pruneWhenEmpty": false,
+      "dividerPositions": [
+        0.8
+      ],
+      "window": {
+        "x": 100.0,
+        "y": 80.0,
+        "width": 1200.0,
+        "height": 800.0,
+        "maximized": false
+      },
+      "attributes": {
+        "app": {
+          "theme": "dark <&> é",
+          "zoom": 1.5,
+          "whole": 2.0,
+          "recent": [
+            1,
+            2
+          ]
+        }
+      },
+      "children": [
+        {
+          "type": "branch",
+          "id": "workspace",
+          "orientation": "HORIZONTAL",
+          "pruneWhenEmpty": true,
+          "resizableWithParent": true,
+          "dividerPositions": [
+            0.25
+          ],
+          "children": [
+            {
+              "type": "leaf",
+              "id": "tools",
+              "side": "LEFT",
+              "collapsed": false,
+              "uncollapsedSize": 250.0,
+              "selected": "project",
+              "canSplit": false,
+              "pruneWhenEmpty": false,
+              "resizableWithParent": false,
+              "sizePx": 250.0,
+              "dockables": [
+                {
+                  "id": "project",
+                  "title": "Project",
+                  "dragGroupMask": 1,
+                  "closable": false,
+                  "canBeDragged": true,
+                  "canBeDroppedToNewWindow": true
+                },
+                {
+                  "id": "structure",
+                  "title": "Structure",
+                  "dragGroupMask": 1,
+                  "closable": true,
+                  "canBeDragged": true,
+                  "canBeDroppedToNewWindow": false,
+                  "attributes": {
+                    "pinned": true
+                  }
+                }
+              ]
+            },
+            {
+              "type": "leaf",
+              "id": "editors",
+              "side": "TOP",
+              "collapsed": false,
+              "selected": "Main.java",
+              "canSplit": true,
+              "pruneWhenEmpty": true,
+              "resizableWithParent": true,
+              "dockables": [
+                {
+                  "id": "Main.java",
+                  "title": "Main.java",
+                  "dragGroupMask": 0,
+                  "closable": true,
+                  "canBeDragged": true,
+                  "canBeDroppedToNewWindow": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "leaf",
+          "id": "bottom",
+          "side": "BOTTOM",
+          "collapsed": true,
+          "uncollapsedSize": 180.0,
+          "canSplit": true,
+          "pruneWhenEmpty": false,
+          "resizableWithParent": false,
+          "sizePx": 37.0,
+          "dockables": [
+            {
+              "id": "logs",
+              "title": "Logs",
+              "dragGroupMask": 1,
+              "closable": false,
+              "canBeDragged": true,
+              "canBeDroppedToNewWindow": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "croot:ABCDEFGH",
+      "window": {
+        "x": 2000.0,
+        "y": 100.0,
+        "width": 800.0,
+        "height": 600.0,
+        "maximized": true,
+        "screenBounds": {
+          "x": 1920.0,
+          "y": 0.0,
+          "width": 1280.0,
+          "height": 1024.0
+        }
+      },
+      "children": [
+        {
+          "type": "leaf",
+          "id": "l2",
+          "dockables": [
+            {
+              "id": "log2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

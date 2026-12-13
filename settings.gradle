@@ -4,4 +4,6 @@ enableFeaturePreview('TYPESAFE_PROJECT_ACCESSORS')
 
 include 'platform'
 include 'core'
+include 'persistence'
+include 'persistence-gson'
 include 'demos:basic'

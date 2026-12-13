@@ -55,7 +55,6 @@ public class Bento implements Identifiable {
 	 * 		This bento's identifier.
 	 */
 	public Bento(final String identifier) {
-		Objects.requireNonNull(identifier, "identifier");
 		this.identifier = identifier;
 	}
 

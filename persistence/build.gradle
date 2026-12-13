@@ -1,0 +1,35 @@
+plugins {
+    alias(libs.plugins.javafx)
+}
+
+description = 'Saving and restoring the layout of a BentoFX docking system'
+
+apply from: '../gradle/publishing.gradle'
+
+javadoc {
+    options {
+        showFromPublic()
+        addBooleanOption('Xdoclint:all,-missing', true)
+    }
+}
+
+javafx {
+    version = libs.javafx.base.get().version
+    modules = ['javafx.controls']
+
+    // We don't want to include a specific version of JavaFX as a transitive
+    // dependency for users of the library.
+    configurations = ['compileOnly']
+}
+
+dependencies {
+    api projects.core
+
+    compileOnly libs.jspecify
+
+    testImplementation libs.bundles.javafx
+    testImplementation libs.testfx
+    testImplementation libs.testfx.core
+    testImplementation projects.persistenceGson // Easier to define layouts with JSON than manually building them in code.
+    testRuntimeOnly libs.testfx.monocle
+}

@@ -440,8 +440,7 @@ public class Dockable implements BentoBacked, Identifiable {
 
 	/**
 	 * Like {@link Node#getProperties()}, this is a place for anything that needs to be associated with the dockable,
-	 * but that is not otherwise a part of it. This is intended for application developers to store arbitrary data,
-	 * and not for BentoFX itself.
+	 * but that is not otherwise a part of it. This is intended for application developers to store arbitrary data.
 	 *
 	 * @return Map of arbitrary properties.
 	 */
