@@ -617,8 +617,29 @@ final class LayoutRestorer {
 	 * </ul>
 	 */
 	private void applyLayoutState() {
-		for (DividerState state : dividers)
-			state.branch.setDividerPositions(state.positions.stream().mapToDouble(Double::doubleValue).toArray());
+		for (DividerState state : dividers) {
+			double[] positions = state.positions.stream().mapToDouble(Double::doubleValue).toArray();
+
+			// Workaround for JavaFX SplitPaneSkin divider positioning bug.
+			//
+			// - SplitPane children update, the old content wrapper + dividers are replaced with new ones.
+			//   - But the content wrappers start with an area of 0, and the cached 'previousSize' isn't reset.
+			// - If the SplitPane size changes before it is laid out, the content is resized 'incrementally'.
+			//   - But because the 'previousSize' is wrong, and the new content isn't laid out, we obviously
+			//     don't get the correct sizes for the new content wrappers, and the dividers are positioned incorrectly.
+			//
+			// Every position is set to something else first so each of them is a proper change.
+			//
+ 			// Related bugs:
+			// - JDK-8088118: SplitPane setDividerPositions does not update the positions correctly
+			// - JDK-8095894: SplitPane Divider Position Inconsistent Behaviour
+			// - JDK-8092863: SplitPane does not remember divider positions
+			double[] changed = new double[positions.length];
+			for (int i = 0; i < positions.length; i++)
+				changed[i] = positions[i] > 0.5 ? positions[i] - 0.1 : positions[i] + 0.1;
+			state.branch.setDividerPositions(changed);
+			state.branch.setDividerPositions(positions);
+		}
 
 		for (SizeState state : sizes)
 			state.parent.setContainerSizePx(state.child, state.px);

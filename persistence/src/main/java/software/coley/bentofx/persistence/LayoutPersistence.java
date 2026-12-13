@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  * <pre>{@code
  * LayoutCodec codec = new GsonLayoutCodec();
  * LayoutPersistence persistence = new LayoutPersistence(bento, codec, () -> stage.getScene());
- * persistence.load(path); // Call this before the main window is first shown, if possible.
+ * persistence.load(path);
  * ...
  * persistence.save(path);
  * }</pre>
@@ -104,10 +104,6 @@ public final class LayoutPersistence implements AutoCloseable {
 	 * Neither is fired if the snapshot nor the live layout is refused before anything is changed.
 	 * <p>
 	 * There is no rollback. When this fails once it is changing the layout, the layout is left part way restored.
-	 * <p>
-	 * Changing the children of a split pane that has been laid out, and resizing it before the next layout,
-	 * can make JavaFX lose its divider positions. If the main window is resized by the saved state, load before
-	 * it is first shown.
 	 *
 	 * @param snapshot
 	 * 		Snapshot to restore.

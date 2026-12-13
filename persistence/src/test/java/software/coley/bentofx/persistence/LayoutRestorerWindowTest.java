@@ -275,16 +275,10 @@ class LayoutRestorerWindowTest {
 			assertThat(saved[0].roots()).hasSize(3);
 			new ArrayList<>(Window.getWindows()).forEach(Window::hide);
 
-			// As at the start of an application, the layout is loaded before its window is shown.
-			// Changing the children of a split pane that has been laid out, and resizing it in the same pulse,
-			// makes JavaFX lose the divider positions.
-			bento = new Bento();
-			TestLayoutUtil.build(bento, "main(x[x1])");
-			main = new Stage();
-			main.setScene(root("main").getScene());
-			restore(saved[0]);
-			main.show();
+			live("main(x[x1])");
 		});
+		WaitForAsyncUtils.waitForFxEvents();
+		robot.interact(() -> restore(saved[0]));
 		WaitForAsyncUtils.waitForFxEvents();
 		robot.interact(() -> assertThat(capture()).isEqualTo(saved[0]));
 	}
@@ -294,6 +288,27 @@ class LayoutRestorerWindowTest {
 		window.setY(y);
 		window.setWidth(width);
 		window.setHeight(height);
+	}
+
+	@Test
+	void dividerPositionsSurviveARestoreIntoAShownWindowThatIsResized(FxRobot robot) {
+		// JavaFX ignores a divider position equal to the one the divider has, if its split pane has its children
+		// changed and its size changed before the next layout. 0.5 is what a new divider has, and so is a common one.
+		robot.interact(() -> {
+			live("main(x[x1])");
+			main.show();
+		});
+		WaitForAsyncUtils.waitForFxEvents();
+		robot.interact(() -> {
+			LayoutSnapshot snapshot = TestLayoutUtil.edit("main(a[a1],b[b1,b2],c[c1])")
+					.branch("main", b -> b.withDividerPositions(List.of(0.5, 0.75))).get();
+			restore(withWindows(snapshot, Map.of("main", window(40, 50, 600, 450))));
+		});
+		WaitForAsyncUtils.waitForFxEvents();
+		robot.interact(() -> {
+			assertThat(main.getWidth()).isEqualTo(600);
+			assertThat(root("main").getDividerPositions()).containsExactly(new double[]{0.5, 0.75}, org.assertj.core.data.Offset.offset(0.01));
+		});
 	}
 
 	private LayoutSnapshot capture() {
