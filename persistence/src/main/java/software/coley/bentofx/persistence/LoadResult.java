@@ -17,6 +17,10 @@ import java.util.List;
  * @param bare
  * 		Dockables that were not in the live layout, and nothing supplied. They were made with placeholder content,
  * 		see {@link PersistenceKeys#BARE_DOCKABLE}.
+ * @param removed
+ * 		Dockables and containers that were in the live layout, which the saved layout does not have.
+ * 		Dockables were closed, and containers were taken out of the layout. When a container is removed
+ * 		with others inside it, their identifiers are listed too. A window that is closed lists its root.
  * @param warnings
  * 		Descriptions of anything that did not go as the saved layout says.
  *
@@ -26,6 +30,7 @@ public record LoadResult(List<String> created,
                          List<String> reused,
                          List<String> resolved,
                          List<String> bare,
+                         List<String> removed,
                          List<String> warnings) {
 	/**
 	 * All lists are made unmodifiable.
@@ -35,6 +40,7 @@ public record LoadResult(List<String> created,
 		reused = Collections.unmodifiableList(reused);
 		resolved = Collections.unmodifiableList(resolved);
 		bare = Collections.unmodifiableList(bare);
+		removed = Collections.unmodifiableList(removed);
 		warnings = Collections.unmodifiableList(warnings);
 	}
 }

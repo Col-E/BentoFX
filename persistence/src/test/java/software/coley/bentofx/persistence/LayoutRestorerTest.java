@@ -69,7 +69,7 @@ class LayoutRestorerTest {
 			restore("root(a[a1,a2],b(c[c1],d[d1]))");
 
 			assertThat(TestLayoutUtil.shape(root)).isEqualTo("root(a[a1,a2],b(c[c1],d[d1]))");
-			assertThat(events).isEmpty();
+			assertThat(events).as("nothing but the bracket").containsExactly("LayoutRestoring", "LayoutRestored");
 		});
 	}
 

@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  */
 public final class LiveIndex {
 	private final Map<String, DockContainer> containers = new HashMap<>();
-	private final Map<String, Dockable> dockables = new HashMap<>();
+	private final Map<String, Dockable> dockables = new LinkedHashMap<>();
 
 	private LiveIndex() {}
 
@@ -85,8 +85,15 @@ public final class LiveIndex {
 	 *
 	 * @return The container with the identifier, or {@code null} if there is none.
 	 */
-	@Nullable DockContainer container(String id) {
+	public @Nullable DockContainer container(String id) {
 		return containers.get(id);
+	}
+
+	/**
+	 * @return All dockables in the index, in the order they were met walking the roots.
+	 */
+	public Collection<Dockable> dockables() {
+		return dockables.values();
 	}
 
 	/**
@@ -95,7 +102,7 @@ public final class LiveIndex {
 	 *
 	 * @return The dockable with the identifier, or {@code null} if there is none.
 	 */
-	@Nullable Dockable dockable(String id) {
+	public @Nullable Dockable dockable(String id) {
 		return dockables.get(id);
 	}
 }

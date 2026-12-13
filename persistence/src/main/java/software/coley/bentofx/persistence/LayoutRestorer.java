@@ -1,11 +1,14 @@
 package software.coley.bentofx.persistence;
 
 import javafx.application.Platform;
+import javafx.scene.Scene;
 import javafx.scene.control.SplitPane;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
 import software.coley.bentofx.building.DockBuilding;
+import software.coley.bentofx.control.DragDropStage;
 import software.coley.bentofx.dockable.Dockable;
+import software.coley.bentofx.event.DockEvent;
 import software.coley.bentofx.layout.DockContainer;
 import software.coley.bentofx.layout.container.DockContainerBranch;
 import software.coley.bentofx.layout.container.DockContainerLeaf;
@@ -18,7 +21,9 @@ import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.model.RootData;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -30,10 +35,16 @@ public final class LayoutRestorer {
 	private final DockBuilding builder;
 	private final PersistenceHooks hooks;
 	private final LiveIndex index;
+	private final List<DockContainerRootBranch> liveRoots;
+
+	// What the saved layout has, found by identity, so that what the live layout has beyond that can be removed.
+	private final Set<DockContainer> keptContainers = new HashSet<>();
+	private final Set<Dockable> keptDockables = new HashSet<>();
 	private final List<String> created = new ArrayList<>();
 	private final List<String> reused = new ArrayList<>();
 	private final List<String> resolved = new ArrayList<>();
 	private final List<String> bare = new ArrayList<>();
+	private final List<String> removed = new ArrayList<>();
 	private final List<String> warnings = new ArrayList<>();
 
 	// Anything to do with sizes and collapsing can only be done once everything is where the saved layout has it,
@@ -46,9 +57,29 @@ public final class LayoutRestorer {
 		this.builder = bento.dockBuilding();
 		this.hooks = hooks;
 		this.index = index;
+		this.liveRoots = List.copyOf(bento.getRootContainers());
 	}
 
 	/**
+	 * Makes the live layout match the snapshot. Dockables and containers the live layout has are reused, and
+	 * ones it does not have are made. Dockables and containers the snapshot does not have are removed:
+	 * <ul>
+	 *     <li>Dockables are {@link DockContainer#forceCloseDockable(Dockable) force closed}, which runs their close
+	 *     listeners and fires {@link DockEvent.DockableClosing}, but cannot be stopped by either.</li>
+	 *     <li>Containers are taken out of their parent, whether or not they would be pruned.</li>
+	 *     <li>Roots in a {@link DragDropStage} are closed with their window.
+	 *     Any other root is emptied, and keeps its window and its registration.</li>
+	 * </ul>
+	 * The restoration is bracketed by {@link DockEvent.LayoutRestoring} and {@link DockEvent.LayoutRestored}.
+	 * Neither is fired when the load is refused before anything is changed, because the live layout uses an
+	 * identifier more than once. Once {@code LayoutRestoring} is fired {@code LayoutRestored} is always fired too,
+	 * after pruning is done, even if the restoration fails.
+	 * <p>
+	 * {@code LayoutRestored} means the model is restored, not that the layout has settled. Sizes
+	 * that can only be set once the layout is computed may still be waiting for it when the event is fired.
+	 * <p>
+	 * There is no rollback. When restoration fails part way, the layout is left as it was at that point.
+	 *
 	 * @param bento
 	 * 		Instance to change the layout of.
 	 * @param snapshot
@@ -68,12 +99,15 @@ public final class LayoutRestorer {
 		if (!Platform.isFxApplicationThread())
 			throw new IllegalStateException("The layout must be restored on the JavaFX application thread");
 
+		// Finding duplicate identifiers can refuse the load, so it comes before anything is fired or changed.
 		LayoutRestorer restorer = new LayoutRestorer(bento, hooks, LiveIndex.of(bento.getRootContainers(), "restored"));
+		bento.events().fire(new DockEvent.LayoutRestoring());
 		try {
 			// While restoring we don't want temporary moving of dockables to trigger pruning.
 			bento.suspendPruning(() -> {
 				try {
 					restorer.restoreRoots(snapshot);
+					restorer.removeOmitted();
 					restorer.applyLayoutState();
 				} catch (LayoutPersistenceException e) {
 					throw new Failure(e);
@@ -81,8 +115,11 @@ public final class LayoutRestorer {
 			});
 		} catch (Failure failure) {
 			throw failure.failure;
+		} finally {
+			// Pruning has ended by now, so listeners see the final layout.
+			bento.events().fire(new DockEvent.LayoutRestored());
 		}
-		return new LoadResult(restorer.created, restorer.reused, restorer.resolved, restorer.bare, restorer.warnings);
+		return new LoadResult(restorer.created, restorer.reused, restorer.resolved, restorer.bare, restorer.removed, restorer.warnings);
 	}
 
 	/**
@@ -97,6 +134,7 @@ public final class LayoutRestorer {
 	private void restoreRoots(LayoutSnapshot snapshot) throws LayoutPersistenceException {
 		for (RootData root : snapshot.roots()) {
 			if (index.container(root.id()) instanceof DockContainerRootBranch live) {
+				keptContainers.add(live);
 				applyBranch(live, root.branch());
 				placeChildren(live, root.branch().children());
 			} else
@@ -119,6 +157,7 @@ public final class LayoutRestorer {
 		for (int i = 0; i < saved.size(); i++) {
 			ChildData data = saved.get(i);
 			DockContainer container = container(data);
+			keptContainers.add(container);
 			placeContainer(parent, i, container);
 			switch (data) {
 				case BranchData branch -> {
@@ -177,6 +216,7 @@ public final class LayoutRestorer {
 		for (int i = 0; i < saved.size(); i++) {
 			DockableData data = saved.get(i);
 			Dockable dockable = dockable(data);
+			keptDockables.add(dockable);
 			placeDockable(leaf, i, dockable);
 			applyDockable(dockable, data);
 		}
@@ -377,6 +417,69 @@ public final class LayoutRestorer {
 	}
 
 	/**
+	 * Removes what the live layout has and the saved layout does not. This is done once everything the saved layout
+	 * has is in place, so nothing it wants is removed with a container that is not wanted, and before sizes are
+	 * applied, so they are set for the children that will remain.
+	 * <p>
+	 * Nothing here relies on pruning, as that can be turned off for a container.
+	 */
+	private void removeOmitted() {
+		// Close dockables first, so any listeners see the layout before containers are taken apart.
+		for (Dockable dockable : index.dockables()) {
+			// A close listener can have moved or closed others, so check where it is now.
+			DockContainerLeaf leaf = dockable.getContainer();
+			if (leaf != null && !keptDockables.contains(dockable) && leaf.forceCloseDockable(dockable))
+				removed.add(dockable.getIdentifier());
+		}
+
+		for (DockContainerRootBranch root : liveRoots) {
+			if (keptContainers.contains(root))
+				removeChildren(root, false);
+			else
+				removeRoot(root);
+		}
+	}
+
+	/**
+	 * Removes a root the saved layout does not have.
+	 * If it is in a window the library made the window is closed, otherwise the root is emptied, as the
+	 * window belongs to the application.
+	 *
+	 * @param root
+	 * 		Root to remove.
+	 */
+	private void removeRoot(DockContainerRootBranch root) {
+		Scene scene = root.getScene();
+		if (scene != null && scene.getWindow() instanceof DragDropStage stage) {
+			// Closing it directly is not stopped by dockables that cannot be closed, as a close request is.
+			collectIds(root, removed);
+			stage.close();
+		} else {
+			removeChildren(root, true);
+		}
+	}
+
+	/**
+	 * @param branch
+	 * 		Branch to remove children of.
+	 * @param all
+	 *        {@code true} to remove all children. {@code false} to remove only the ones the saved layout does not have,
+	 * 		and do the same within the ones it does.
+	 */
+	private void removeChildren(DockContainerBranch branch, boolean all) {
+		for (DockContainer child : List.copyOf(branch.getChildContainers())) {
+			if (all || !keptContainers.contains(child)) {
+				List<String> ids = new ArrayList<>();
+				collectIds(child, ids);
+				if (branch.removeContainer(child))
+					removed.addAll(ids);
+			} else if (child instanceof DockContainerBranch childBranch) {
+				removeChildren(childBranch, false);
+			}
+		}
+	}
+
+	/**
 	 * Applies remaining state that depends on the parent layout properties.
 	 * <ul>
 	 *     <li>Divider positions of branches.</li>
@@ -428,6 +531,18 @@ public final class LayoutRestorer {
 		} catch (RuntimeException e) {
 			throw new LayoutPersistenceException("Preparing " + kind + " '" + id + "' failed in a hook: " + e, e);
 		}
+	}
+
+	/**
+	 * @param container
+	 * 		Container to get the identifier of, and those of everything in it.
+	 * @param ids
+	 * 		List to add the identifiers to.
+	 */
+	private static void collectIds(DockContainer container, List<String> ids) {
+		ids.add(container.getIdentifier());
+		if (container instanceof DockContainerBranch branch)
+			branch.getChildContainers().forEach(child -> collectIds(child, ids));
 	}
 
 	/**
