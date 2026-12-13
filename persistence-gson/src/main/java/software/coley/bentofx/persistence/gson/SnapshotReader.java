@@ -28,7 +28,7 @@ import java.util.Map;
  *
  * @author Matt Coley
  */
-public final class SnapshotReader {
+final class SnapshotReader {
 	private SnapshotReader() {}
 
 	/**

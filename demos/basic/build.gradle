@@ -19,6 +19,8 @@ javafx {
 
 dependencies {
     implementation projects.core
+    implementation projects.persistence
+    implementation projects.persistenceGson
 
     compileOnly libs.jspecify
 }

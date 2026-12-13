@@ -11,7 +11,7 @@ import java.util.Set;
  *
  * @author Matt Coley
  */
-public final class ModelChecks {
+final class ModelChecks {
 	private ModelChecks() {}
 
 	/**

@@ -23,7 +23,7 @@ import java.util.Map;
  *
  * @author Matt Coley
  */
-public final class SnapshotWriter {
+final class SnapshotWriter {
 	private SnapshotWriter() {}
 
 	/**
