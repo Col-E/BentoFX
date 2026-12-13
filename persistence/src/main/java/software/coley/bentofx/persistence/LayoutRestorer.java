@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  *
  * @author Matt Coley
  */
-public final class LayoutRestorer {
+final class LayoutRestorer {
 	private static final double DEFAULT_WINDOW_WIDTH = 800;
 	private static final double DEFAULT_WINDOW_HEIGHT = 600;
 	private final Bento bento;

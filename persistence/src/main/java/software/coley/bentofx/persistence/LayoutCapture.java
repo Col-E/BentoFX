@@ -30,7 +30,7 @@ import java.util.function.Consumer;
  *
  * @author Matt Coley
  */
-public final class LayoutCapture {
+final class LayoutCapture {
 	private final PersistenceHooks hooks;
 	private final WindowStates windowStates;
 

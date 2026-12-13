@@ -19,7 +19,6 @@ import software.coley.bentofx.layout.container.DockContainerLeaf;
 import software.coley.bentofx.layout.container.DockContainerRootBranch;
 import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.util.TestLayoutUtil;
-import software.coley.bentofx.persistence.util.TestRestore;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -16,7 +16,7 @@ import java.util.WeakHashMap;
  *
  * @author Matt Coley
  */
-public final class WindowTracker implements AutoCloseable {
+final class WindowTracker implements AutoCloseable {
 	private final Map<Window, Tracked> tracked = new WeakHashMap<>();
 	private final ListChangeListener<Window> windowsListener = change -> {
 		while (change.next())

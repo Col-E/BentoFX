@@ -1,17 +1,12 @@
-package software.coley.bentofx.persistence.util;
+package software.coley.bentofx.persistence;
 
 import software.coley.bentofx.Bento;
-import software.coley.bentofx.persistence.LayoutPersistenceException;
-import software.coley.bentofx.persistence.LayoutRestorer;
-import software.coley.bentofx.persistence.LoadResult;
-import software.coley.bentofx.persistence.PersistenceHooks;
-import software.coley.bentofx.persistence.WindowStates;
 import software.coley.bentofx.persistence.model.LayoutSnapshot;
 
 /**
  * Restores a layout without any window being the owner of new ones, for tests that are not about windows.
  */
-public final class TestRestore {
+final class TestRestore {
 	private static final WindowStates WINDOWS = new WindowStates();
 
 	private TestRestore() {}
@@ -30,7 +25,7 @@ public final class TestRestore {
 	 * 		When the restore fails.
 	 * @see LayoutRestorer#restore
 	 */
-	public static LoadResult restore(Bento bento, LayoutSnapshot snapshot, PersistenceHooks hooks) throws LayoutPersistenceException {
+	static LoadResult restore(Bento bento, LayoutSnapshot snapshot, PersistenceHooks hooks) throws LayoutPersistenceException {
 		return LayoutRestorer.restore(bento, snapshot, hooks, WINDOWS, () -> null);
 	}
 }

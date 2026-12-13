@@ -14,7 +14,7 @@ import java.util.List;
  *
  * @author Matt Coley
  */
-public final class WindowStates implements AutoCloseable {
+final class WindowStates implements AutoCloseable {
 	private final WindowTracker tracker = new WindowTracker();
 
 	/**

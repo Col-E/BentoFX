@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  *
  * @author Matt Coley
  */
-public final class LiveIndex {
+final class LiveIndex {
 	private final Map<String, DockContainer> containers = new HashMap<>();
 	private final Map<String, Dockable> dockables = new LinkedHashMap<>();
 
