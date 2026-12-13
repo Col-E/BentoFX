@@ -32,4 +32,14 @@ public record RootData(BranchData branch, @Nullable WindowData window) {
 	public String id() {
 		return branch.id();
 	}
+
+	/**
+	 * @param window
+	 * 		New state of the window, or {@code null} to leave the live window alone.
+	 *
+	 * @return Copy with {@link #window()} changed.
+	 */
+	public RootData withWindow(@Nullable WindowData window) {
+		return new RootData(branch, window);
+	}
 }

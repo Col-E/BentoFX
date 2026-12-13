@@ -1,8 +1,11 @@
 package software.coley.bentofx.persistence;
 
 import javafx.application.Platform;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.SplitPane;
+import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
 import software.coley.bentofx.building.DockBuilding;
@@ -19,6 +22,7 @@ import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.model.LayoutSnapshot;
 import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.model.RootData;
+import software.coley.bentofx.persistence.model.WindowData;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,8 +36,13 @@ import java.util.function.Supplier;
  * @author Matt Coley
  */
 public final class LayoutRestorer {
+	private static final double DEFAULT_WINDOW_WIDTH = 800;
+	private static final double DEFAULT_WINDOW_HEIGHT = 600;
+	private final Bento bento;
 	private final DockBuilding builder;
 	private final PersistenceHooks hooks;
+	private final WindowStates windows;
+	private final Supplier<@Nullable Scene> ownerSupplier;
 	private final LiveIndex index;
 	private final List<DockContainerRootBranch> liveRoots;
 
@@ -47,15 +56,25 @@ public final class LayoutRestorer {
 	private final List<String> removed = new ArrayList<>();
 	private final List<String> warnings = new ArrayList<>();
 
+	// Windows made for roots that were not live. They are shown last, once everything else is done, so they appear
+	// as they are meant to be. If the load fails before that, they are never shown, and should not stay registered.
+	private final List<DragDropStage> pendingWindows = new ArrayList<>();
+	private boolean ownerResolved;
+	private @Nullable Scene owner;
+
 	// Anything to do with sizes and collapsing can only be done once everything is where the saved layout has it,
 	// as a branch has its dividers and sizes set for the children it will have, so these are applied last.
 	private final List<DividerState> dividers = new ArrayList<>();
 	private final List<SizeState> sizes = new ArrayList<>();
 	private final List<CollapseState> collapses = new ArrayList<>();
 
-	private LayoutRestorer(Bento bento, PersistenceHooks hooks, LiveIndex index) {
+	private LayoutRestorer(Bento bento, PersistenceHooks hooks, WindowStates windows,
+	                       Supplier<@Nullable Scene> ownerSupplier, LiveIndex index) {
+		this.bento = bento;
 		this.builder = bento.dockBuilding();
 		this.hooks = hooks;
+		this.windows = windows;
+		this.ownerSupplier = ownerSupplier;
 		this.index = index;
 		this.liveRoots = List.copyOf(bento.getRootContainers());
 	}
@@ -70,6 +89,10 @@ public final class LayoutRestorer {
 	 *     <li>Roots in a {@link DragDropStage} are closed with their window.
 	 *     Any other root is emptied, and keeps its window and its registration.</li>
 	 * </ul>
+	 * A saved root that is not live is made, with a window. A saved root that is live, which includes windows made by
+	 * an earlier load, is reused. The state of the window is applied to the window of every root that has one,
+	 * and a window that is made is shown last.
+	 * <p>
 	 * The restoration is bracketed by {@link DockEvent.LayoutRestoring} and {@link DockEvent.LayoutRestored}.
 	 * Neither is fired when the load is refused before anything is changed, because the live layout uses an
 	 * identifier more than once. Once {@code LayoutRestoring} is fired {@code LayoutRestored} is always fired too,
@@ -86,6 +109,11 @@ public final class LayoutRestorer {
 	 * 		Layout snapshot to restore.
 	 * @param hooks
 	 * 		Hooks to let the application supply dockables.
+	 * @param windows
+	 * 		Applies the saved state of windows.
+	 * @param ownerSupplier
+	 * 		Gives the scene of the window that owns the windows made for roots that were not live.
+	 * 		If it gives {@code null}, or a scene that is not in a stage, those have no owner, and a warning is added.
 	 *
 	 * @return What was done.
 	 *
@@ -95,12 +123,13 @@ public final class LayoutRestorer {
 	 * @throws IllegalStateException
 	 * 		When not called on the JavaFX application thread.
 	 */
-	public static LoadResult restore(Bento bento, LayoutSnapshot snapshot, PersistenceHooks hooks) throws LayoutPersistenceException {
+	public static LoadResult restore(Bento bento, LayoutSnapshot snapshot, PersistenceHooks hooks,
+	                                 WindowStates windows, Supplier<@Nullable Scene> ownerSupplier) throws LayoutPersistenceException {
 		if (!Platform.isFxApplicationThread())
 			throw new IllegalStateException("The layout must be restored on the JavaFX application thread");
 
 		// Finding duplicate identifiers can refuse the load, so it comes before anything is fired or changed.
-		LayoutRestorer restorer = new LayoutRestorer(bento, hooks, LiveIndex.of(bento.getRootContainers(), "restored"));
+		LayoutRestorer restorer = new LayoutRestorer(bento, hooks, windows, ownerSupplier, LiveIndex.of(bento.getRootContainers(), "restored"));
 		bento.events().fire(new DockEvent.LayoutRestoring());
 		try {
 			// While restoring we don't want temporary moving of dockables to trigger pruning.
@@ -109,8 +138,11 @@ public final class LayoutRestorer {
 					restorer.restoreRoots(snapshot);
 					restorer.removeOmitted();
 					restorer.applyLayoutState();
+					restorer.showWindows();
 				} catch (LayoutPersistenceException e) {
 					throw new Failure(e);
+				} finally {
+					restorer.discardWindows();
 				}
 			});
 		} catch (Failure failure) {
@@ -132,14 +164,96 @@ public final class LayoutRestorer {
 	 * 		When a hook fails.
 	 */
 	private void restoreRoots(LayoutSnapshot snapshot) throws LayoutPersistenceException {
-		for (RootData root : snapshot.roots()) {
-			if (index.container(root.id()) instanceof DockContainerRootBranch live) {
-				keptContainers.add(live);
-				applyBranch(live, root.branch());
-				placeChildren(live, root.branch().children());
-			} else
-				warnings.add("The root '" + root.id() + "' is not in the live layout, so it is skipped");
+		for (RootData saved : snapshot.roots()) {
+			// A live root is the application's window, or one made by an earlier load.
+			boolean isNew = !(index.container(saved.id()) instanceof DockContainerRootBranch);
+			DockContainerRootBranch root;
+			if (isNew) {
+				warnIfNotReusable(saved.id(), "a root");
+				created.add(saved.id());
+				root = builder.root(saved.id());
+			} else {
+				root = (DockContainerRootBranch) index.container(saved.id());
+			}
+			keptContainers.add(root);
+
+			applyBranch(root, saved.branch());
+			placeChildren(root, saved.branch().children());
+
+			RootData data = hook("the root", saved.id(), () -> hooks.beforeApply(root, saved));
+			if (isNew)
+				createWindow(root, data.window());
+			else if (data.window() != null)
+				applyWindow(root, data.window());
 		}
+	}
+
+	/**
+	 * Gives a root made for the load a window, which is not shown until the end of the load.
+	 *
+	 * @param root
+	 * 		Root to put in a window.
+	 * @param saved
+	 * 		Saved state of the window, or {@code null} if there is none to apply.
+	 */
+	private void createWindow(DockContainerRootBranch root, @Nullable WindowData saved) {
+		Rectangle2D bounds = saved == null ?
+				new Rectangle2D(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT) :
+				new Rectangle2D(saved.x(), saved.y(), saved.width(), saved.height());
+
+		// The root is registered once it has a scene, so from here on it has to be shown or discarded.
+		DragDropStage stage = bento.stageBuilding().newStageForRoot(ownerScene(), root, bounds);
+		pendingWindows.add(stage);
+		if (saved != null)
+			windows.apply(stage, saved);
+	}
+
+	/**
+	 * Applies saved window state to the window a live root is in.
+	 *
+	 * @param root
+	 * 		Live root.
+	 * @param saved
+	 * 		Saved state of the window.
+	 */
+	private void applyWindow(DockContainerRootBranch root, WindowData saved) {
+		Scene scene = root.getScene();
+		if (scene != null && scene.getWindow() != null)
+			windows.apply(scene.getWindow(), saved);
+	}
+
+	/**
+	 * @return The scene of the window that owns the windows made by the load, if it has one.
+	 */
+	private @Nullable Scene ownerScene() {
+		if (!ownerResolved) {
+			ownerResolved = true;
+			Scene scene = ownerSupplier.get();
+			if (scene != null && scene.getWindow() instanceof Stage)
+				owner = scene;
+			else
+				warnings.add("There is no window to own the windows made for the saved roots, so they have no owner");
+		}
+		return owner;
+	}
+
+	/**
+	 * Shows the windows made for roots that were not live.
+	 */
+	private void showWindows() {
+		while (!pendingWindows.isEmpty())
+			pendingWindows.removeFirst().show();
+	}
+
+	/**
+	 * Gets rid of the windows made for the load that were not shown, which is only the case if it failed.
+	 * A root is registered as soon as it is in a scene, and does not stop being so by the window being hidden,
+	 * but it does when the scene has no root, as {@link DragDropStage} does when hiding.
+	 */
+	private void discardWindows() {
+		for (DragDropStage stage : pendingWindows)
+			stage.getScene().setRoot(new Region());
+		pendingWindows.clear();
 	}
 
 	/**
@@ -158,7 +272,9 @@ public final class LayoutRestorer {
 			ChildData data = saved.get(i);
 			DockContainer container = container(data);
 			keptContainers.add(container);
+
 			placeContainer(parent, i, container);
+
 			switch (data) {
 				case BranchData branch -> {
 					applyBranch((DockContainerBranch) container, branch);
@@ -191,14 +307,27 @@ public final class LayoutRestorer {
 			return leaf;
 		}
 
-		if (live != null)
-			warnings.add("'" + id + "' is " + describe(live) + " in the live layout, but " + describe(data)
-					+ " in the saved one, so a new one is made");
-		else if (index.dockable(id) != null)
-			warnings.add("'" + id + "' is a dockable in the live layout, but " + describe(data)
-					+ " in the saved one, so a new one is made");
+		warnIfNotReusable(id, describe(data));
 		created.add(id);
 		return data instanceof BranchData ? builder.branch(id) : builder.leaf(id);
+	}
+
+	/**
+	 * Adds a warning if the live layout has something with the identifier, as it is then not what the saved layout has.
+	 *
+	 * @param id
+	 * 		Identifier of the saved container.
+	 * @param saved
+	 * 		Description of what the saved container is.
+	 */
+	private void warnIfNotReusable(String id, String saved) {
+		DockContainer live = index.container(id);
+		if (live != null)
+			warnings.add("'" + id + "' is " + describe(live) + " in the live layout, but " + saved
+					+ " in the saved one, so a new one is made");
+		else if (index.dockable(id) != null)
+			warnings.add("'" + id + "' is a dockable in the live layout, but " + saved
+					+ " in the saved one, so a new one is made");
 	}
 
 	/**

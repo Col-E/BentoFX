@@ -19,6 +19,7 @@ import software.coley.bentofx.layout.container.DockContainerLeaf;
 import software.coley.bentofx.layout.container.DockContainerRootBranch;
 import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.util.TestLayoutUtil;
+import software.coley.bentofx.persistence.util.TestRestore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,7 +72,7 @@ class LayoutRestorerRemovalTest {
 				}
 			};
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(b[b1],a[a1,gone])"), hooks))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(b[b1],a[a1,gone])"), hooks))
 					.isInstanceOf(LayoutPersistenceException.class);
 
 			assertThat(events).first().isEqualTo("LayoutRestoring");
@@ -93,7 +94,7 @@ class LayoutRestorerRemovalTest {
 			new Scene(root, 800, 600);
 			List<String> events = recordEvents();
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(a[a0])"), NO_HOOKS))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(a[a0])"), NO_HOOKS))
 					.isInstanceOf(LayoutPersistenceException.class);
 
 			assertThat(events).isEmpty();
@@ -270,7 +271,7 @@ class LayoutRestorerRemovalTest {
 
 	private LoadResult restore(String text) {
 		try {
-			return LayoutRestorer.restore(bento, TestLayoutUtil.snapshot(text), NO_HOOKS);
+			return TestRestore.restore(bento, TestLayoutUtil.snapshot(text), NO_HOOKS);
 		} catch (LayoutPersistenceException e) {
 			throw new AssertionError(e);
 		}

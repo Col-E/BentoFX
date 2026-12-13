@@ -24,6 +24,7 @@ import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.model.LayoutSnapshot;
 import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.util.TestLayoutUtil;
+import software.coley.bentofx.persistence.util.TestRestore;
 import software.coley.bentofx.persistence.util.TestLayoutUtil.Edit;
 
 import java.util.ArrayList;
@@ -333,7 +334,7 @@ class LayoutRestorerStateTest {
 				}
 			};
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(a[a1],b[b1])"), hooks))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(a[a1],b[b1])"), hooks))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("dockable 'a1'", "boom").hasCause(failure);
 		});
@@ -476,7 +477,7 @@ class LayoutRestorerStateTest {
 
 	private LoadResult restore(LayoutSnapshot snapshot, PersistenceHooks hooks) {
 		try {
-			return LayoutRestorer.restore(bento, snapshot, hooks);
+			return TestRestore.restore(bento, snapshot, hooks);
 		} catch (LayoutPersistenceException e) {
 			throw new AssertionError(e);
 		}

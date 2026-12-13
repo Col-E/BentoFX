@@ -5,10 +5,12 @@ import software.coley.bentofx.dockable.Dockable;
 import software.coley.bentofx.layout.DockContainer;
 import software.coley.bentofx.layout.container.DockContainerBranch;
 import software.coley.bentofx.layout.container.DockContainerLeaf;
+import software.coley.bentofx.layout.container.DockContainerRootBranch;
 import software.coley.bentofx.persistence.model.Attributes;
 import software.coley.bentofx.persistence.model.BranchData;
 import software.coley.bentofx.persistence.model.DockableData;
 import software.coley.bentofx.persistence.model.LeafData;
+import software.coley.bentofx.persistence.model.RootData;
 
 /**
  * Hooks for the persistence system to allow applications to add their own data to the layout.
@@ -85,7 +87,26 @@ public interface PersistenceHooks {
 	}
 
 	/**
-	 * Called for every dockable a loaded layout has saved state for, just before that state is applied to it.
+	 * Called when a root is loaded that has saved state, just before that state is applied to it.
+	 * The state of the root as a branch is passed to {@link #beforeApply(DockContainerBranch, BranchData)} instead.
+	 * <p>
+	 * Only the {@link RootData#window() window} of the result is used.
+	 * Return {@code data.withWindow(null)} to leave the window of the root alone.
+	 * A root that is not live is still given a window, but not one that has the saved state.
+	 *
+	 * @param container
+	 * 		Live root, which has its saved structure. It may be one that was made for the load.
+	 * @param data
+	 * 		Saved state of the root.
+	 *
+	 * @return The data to take the window state from.
+	 */
+	default RootData beforeApply(DockContainerRootBranch container, RootData data) {
+		return data;
+	}
+
+	/**
+	 * Called when a dockable is loaded that has saved state, just before that state is applied to it.
 	 *
 	 * @param dockable
 	 * 		Live dockable, which is already where the saved layout has it.

@@ -23,6 +23,7 @@ import software.coley.bentofx.persistence.model.LayoutSnapshot;
 import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.model.RootData;
 import software.coley.bentofx.persistence.util.TestLayoutUtil;
+import software.coley.bentofx.persistence.util.TestRestore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -205,7 +206,7 @@ class LayoutRestorerTest {
 				}
 			};
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(a[a1,gone])"), hooks))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(a[a1,gone])"), hooks))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("'gone'", "'something-else'");
 		});
@@ -223,7 +224,7 @@ class LayoutRestorerTest {
 				}
 			};
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(a[a1,gone])"), hooks))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(a[a1,gone])"), hooks))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("'gone'", "boom").hasCause(failure);
 		});
@@ -259,7 +260,7 @@ class LayoutRestorerTest {
 			LayoutSnapshot snapshot = new LayoutSnapshot(FormatVersion.CURRENT, List.of(new RootData(branch, null)));
 
 			try {
-				LayoutRestorer.restore(bento, snapshot, NO_HOOKS);
+				TestRestore.restore(bento, snapshot, NO_HOOKS);
 			} catch (LayoutPersistenceException e) {
 				throw new AssertionError(e);
 			}
@@ -367,7 +368,7 @@ class LayoutRestorerTest {
 			List<String> events = new ArrayList<>();
 			bento.events().addEventListener(event -> events.add(event.toString()));
 
-			assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(b[b1],a[a1])"), NO_HOOKS))
+			assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(b[b1],a[a1])"), NO_HOOKS))
 					.isInstanceOf(LayoutPersistenceException.class)
 					.hasMessageContainingAll("restored", "'a'");
 
@@ -401,24 +402,10 @@ class LayoutRestorerTest {
 	}
 
 	@Test
-	void aRootThatIsNotLiveIsSkippedWithAWarning(FxRobot robot) {
-		robot.interact(() -> {
-			DockContainerRootBranch root = live("root(a[a1])").getFirst();
-
-			LoadResult result = restore("root(a[a1]);elsewhere(b[b1])");
-
-			assertThat(TestLayoutUtil.shape(bento)).isEqualTo("root(a[a1])");
-			assertThat(root.getChildContainers()).hasSize(1);
-			assertThat(result.warnings()).singleElement().asString().contains("'elsewhere'");
-			assertThat(result.created()).isEmpty();
-		});
-	}
-
-	@Test
 	void theLayoutMustBeRestoredOnTheFxThread(FxRobot robot) {
 		robot.interact(() -> live("root(a[a1])"));
 
-		assertThatThrownBy(() -> LayoutRestorer.restore(bento, TestLayoutUtil.snapshot("root(a[a1])"), NO_HOOKS))
+		assertThatThrownBy(() -> TestRestore.restore(bento, TestLayoutUtil.snapshot("root(a[a1])"), NO_HOOKS))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("JavaFX application thread");
 	}
 
@@ -433,7 +420,7 @@ class LayoutRestorerTest {
 
 	private LoadResult restore(String text, PersistenceHooks hooks) {
 		try {
-			return LayoutRestorer.restore(bento, TestLayoutUtil.snapshot(text), hooks);
+			return TestRestore.restore(bento, TestLayoutUtil.snapshot(text), hooks);
 		} catch (LayoutPersistenceException e) {
 			throw new AssertionError(e);
 		}
