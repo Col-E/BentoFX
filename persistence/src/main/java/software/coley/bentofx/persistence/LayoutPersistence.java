@@ -1,7 +1,11 @@
 package software.coley.bentofx.persistence;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.util.Duration;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
 import software.coley.bentofx.persistence.model.FormatVersion;
@@ -12,7 +16,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -35,6 +43,8 @@ import java.util.function.Supplier;
  *     <li>A load that fails when the file is read or decoded changes nothing.
  *     One that fails once it is changing the layout has no rollback, and leaves the layout part way restored.
  *     See {@link #restore(LayoutSnapshot)}.</li>
+ *     <li>{@link #autosave(Duration, Consumer) Autosave} keeps the file up to date. Call {@link #shutdown()} when
+ *     the application exits.</li>
  * </ul>
  *
  * @author Matt Coley
@@ -45,7 +55,17 @@ public final class LayoutPersistence implements AutoCloseable {
 	private final Supplier<@Nullable Scene> ownerScene;
 	private final WindowStates windows;
 	private PersistenceHooks hooks = new PersistenceHooks() {};
-	private @Nullable Path lastPath;
+	private volatile @Nullable Path lastPath;
+
+	// Autosave. Everything but the writer is used on the FX thread. The lock is held while encoding and writing, so
+	// the codec is never used by two threads, and two writes never interleave on the file.
+	private final Object writeLock = new Object();
+	private volatile @Nullable LayoutSnapshot lastWritten;
+	private @Nullable Timeline autosaveTimer;
+	private @Nullable Consumer<LayoutPersistenceException> onError;
+	private @Nullable ExecutorService writer;
+	private @Nullable Future<?> pendingWrite;
+	private boolean shutDown;
 
 	/**
 	 * Starts tracking the windows that are showing, so the size they have before being maximized is known.
@@ -141,11 +161,29 @@ public final class LayoutPersistence implements AutoCloseable {
 		requireFxThread();
 
 		LayoutSnapshot snapshot = capture();
+		synchronized (writeLock) { // If autosave is writing, this waits for it.
+			write(path, snapshot);
+		}
+		lastPath = path;
+	}
+
+	/**
+	 * Encodes and writes the snapshot, and remembers it as what the file has.
+	 *
+	 * @param path
+	 * 		File to write.
+	 * @param snapshot
+	 * 		Snapshot to write.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		When the snapshot cannot be encoded, or the file cannot be written.
+	 */
+	private void write(Path path, LayoutSnapshot snapshot) throws LayoutPersistenceException {
+		assert Thread.holdsLock(writeLock);
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		codec.write(snapshot, out);
 		AtomicFiles.write(path, out.toByteArray());
-
-		lastPath = path;
+		lastWritten = snapshot;
 	}
 
 	/**
@@ -181,14 +219,18 @@ public final class LayoutPersistence implements AutoCloseable {
 		requireFxThread();
 
 		byte[] content;
-		try {
-			content = Files.readAllBytes(path); // Closes the file, so a save straight after is not blocked by it.
-		} catch (IOException e) {
-			throw new LayoutPersistenceException("The layout cannot be loaded from '" + path + "': " + e, e);
+		synchronized (writeLock) { // If autosave is writing, this waits for it.
+			try {
+				content = Files.readAllBytes(path); // Closes the file, so a save straight after is not blocked by it.
+			} catch (IOException e) {
+				throw new LayoutPersistenceException("The layout cannot be loaded from '" + path + "': " + e, e);
+			}
 		}
 
-		LoadResult result = restore(codec.read(new ByteArrayInputStream(content)));
+		LayoutSnapshot snapshot = codec.read(new ByteArrayInputStream(content));
+		LoadResult result = restore(snapshot);
 		lastPath = path;
+		lastWritten = snapshot; // The file has what was loaded, so autosave has nothing to write until it changes.
 		return result;
 	}
 
@@ -200,10 +242,165 @@ public final class LayoutPersistence implements AutoCloseable {
 	}
 
 	/**
-	 * Stops tracking windows. Does not change the layout.
+	 * Starts saving the layout to {@link #lastPath()} every interval, if it has changed since it was last saved,
+	 * loaded, or written by autosave. A call replaces any autosave already started.
+	 *
+	 * @param interval
+	 * 		Time between checks of the layout.
+	 * @param onError
+	 * 		Called when the layout cannot be captured, encoded, or written.
+	 *
+	 * @throws IllegalArgumentException
+	 * 		When the interval is not positive.
+	 * @throws IllegalStateException
+	 * 		When there is no file to save to, as none has been saved or loaded, or {@link #shutdown()} has been called,
+	 * 		or not called on the JavaFX application thread.
+	 * @see #stopAutosave()
+	 */
+	public void autosave(Duration interval, Consumer<LayoutPersistenceException> onError) {
+		requireFxThread();
+
+		if (interval.lessThanOrEqualTo(Duration.ZERO))
+			throw new IllegalArgumentException("The interval must be positive: " + interval);
+		if (shutDown)
+			throw new IllegalStateException("Shut down already");
+		if (lastPath == null)
+			throw new IllegalStateException("There is no file to save to, as none has been saved or loaded");
+
+		stopAutosave();
+
+		this.onError = onError;
+		autosaveTimer = new Timeline(new KeyFrame(interval, e -> tick()));
+		autosaveTimer.setCycleCount(Animation.INDEFINITE);
+		autosaveTimer.play();
+	}
+
+	/**
+	 * Stops {@link #autosave(Duration, Consumer) autosave}.
+	 *
+	 * @throws IllegalStateException
+	 * 		When not called on the JavaFX application thread.
+	 */
+	public void stopAutosave() {
+		requireFxThread();
+
+		if (autosaveTimer != null) {
+			autosaveTimer.stop();
+			autosaveTimer = null;
+		}
+	}
+
+	/**
+	 * Checks if the layout has changed, and if it has, starts writing it.
+	 */
+	void tick() {
+		requireFxThread();
+
+		Path path = lastPath;
+		Consumer<LayoutPersistenceException> errors = onError;
+		if (shutDown || path == null || errors == null)
+			return;
+
+		// Wait for a write that is running.
+		// Whatever changed meanwhile is seen by the next tick.
+		if (pendingWrite != null && !pendingWrite.isDone())
+			return;
+
+		// Snapshot and abort if there were no changes since the last time we wrote.
+		LayoutSnapshot snapshot;
+		try {
+			snapshot = capture();
+		} catch (LayoutPersistenceException e) {
+			errors.accept(e);
+			return;
+		}
+		if (snapshot.equals(lastWritten))
+			return;
+
+		if (writer == null) {
+			writer = Executors.newSingleThreadExecutor(task -> {
+				Thread thread = new Thread(task, "bento-layout-autosave");
+				thread.setDaemon(true);
+				return thread;
+			});
+		}
+		pendingWrite = writer.submit(() -> {
+			try {
+				synchronized (writeLock) {
+					// If shut down, the final save is what writes, and if the file is not the one this was
+					// started for, then what this writes is not what it has.
+					if (!shutDown && path.equals(lastPath))
+						write(path, snapshot);
+				}
+			} catch (LayoutPersistenceException e) {
+				Platform.runLater(() -> errors.accept(e));
+			} catch (RuntimeException e) {
+				Platform.runLater(() -> errors.accept(new LayoutPersistenceException("The layout could not be written: " + e, e)));
+			}
+		});
+	}
+
+	/**
+	 * Waits for the write that is running, if there is one. For tests.
+	 */
+	void awaitWrite() {
+		Future<?> write = pendingWrite;
+		if (write != null)
+			try {
+				write.get();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			} catch (ExecutionException e) {
+				throw new AssertionError(e);
+			}
+	}
+
+	/**
+	 * Stops any {@link #autosave(Duration, Consumer) autosave interval action}, then saves the layout one last time to
+	 * {@link #lastPath()}, if there is one, and waits until it is written.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		When the last save fails. Autosave is stopped regardless.
+	 * @throws IllegalStateException
+	 * 		When not called on the JavaFX application thread.
+	 */
+	public void shutdown() throws LayoutPersistenceException {
+		requireFxThread();
+
+		// Only do this once.
+		if (shutDown)
+			return;
+		shutDown = true;
+
+		stopAutosave();
+		stopWriter();
+
+		// A write that is running holds the lock, so this waits for it.
+		// One that has not started will see the shutdown, and not write.
+		if (lastPath != null)
+			saveNow();
+	}
+
+	private void stopWriter() {
+		if (writer != null) {
+			writer.shutdown();
+			writer = null;
+		}
+	}
+
+	/**
+	 * Stops {@link #autosave(Duration, Consumer) autosave}, and stops tracking windows.
+	 * Does not change the layout, and does not save it, see {@link #shutdown()}.
 	 */
 	@Override
 	public void close() {
+		requireFxThread();
+
+		shutDown = true;
+
+		stopAutosave();
+		stopWriter();
+
 		windows.close();
 	}
 
