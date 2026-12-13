@@ -3,8 +3,12 @@ package software.coley.bentofx.persistence;
 import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.dockable.Dockable;
 import software.coley.bentofx.layout.DockContainer;
+import software.coley.bentofx.layout.container.DockContainerBranch;
+import software.coley.bentofx.layout.container.DockContainerLeaf;
 import software.coley.bentofx.persistence.model.Attributes;
+import software.coley.bentofx.persistence.model.BranchData;
 import software.coley.bentofx.persistence.model.DockableData;
+import software.coley.bentofx.persistence.model.LeafData;
 
 /**
  * Hooks for the persistence system to allow applications to add their own data to the layout.
@@ -44,9 +48,53 @@ public interface PersistenceHooks {
 	 *
 	 * @return A dockable that has the identifier, which is put where the saved layout has it.
 	 * {@code null} if the application cannot make it, which gives a placeholder dockable,
-	 * see {@link PersistenceKeys#BARE_DOCKABLE}.
+	 * see {@link PersistenceKeys#isBare(Dockable)}.
 	 */
 	default @Nullable Dockable resolveDockable(String id, DockableData data) {
 		return null;
+	}
+
+	/**
+	 * Called when a container is loaded that has saved state, just before that state is applied to it.
+	 * It is called once, for containers that were made as well as those that were live, and before anything of that
+	 * container's state has been applied.
+	 *
+	 * @param container
+	 * 		Live container, which is already where the saved layout has it.
+	 * @param data
+	 * 		Saved state of the container.
+	 *
+	 * @return The state to apply. {@code null} to apply none of it, the container stays where it is.
+	 */
+	default @Nullable BranchData beforeApply(DockContainerBranch container, BranchData data) {
+		return data;
+	}
+
+	/**
+	 * Called when a leaf is loaded that has saved state, just before that state is applied to it.
+	 *
+	 * @param container
+	 * 		Live leaf, which is already where the saved layout has it.
+	 * @param data
+	 * 		Saved state of the leaf.
+	 *
+	 * @return The state to apply. {@code null} to apply none of it, the leaf stays where it is.
+	 */
+	default @Nullable LeafData beforeApply(DockContainerLeaf container, LeafData data) {
+		return data;
+	}
+
+	/**
+	 * Called for every dockable a loaded layout has saved state for, just before that state is applied to it.
+	 *
+	 * @param dockable
+	 * 		Live dockable, which is already where the saved layout has it.
+	 * @param data
+	 * 		Saved state of the dockable.
+	 *
+	 * @return The state to apply. {@code null} to apply none of it, the dockable stays where it is.
+	 */
+	default @Nullable DockableData beforeApply(Dockable dockable, DockableData data) {
+		return data;
 	}
 }

@@ -18,7 +18,10 @@ import software.coley.bentofx.persistence.model.LeafData;
 import software.coley.bentofx.persistence.model.RootData;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -172,5 +175,96 @@ public final class TestLayoutUtil {
 	private void end() {
 		if (position != text.length())
 			throw new IllegalArgumentException("Unexpected text at " + position + " in " + text);
+	}
+
+	/**
+	 * @param text
+	 * 		Text of the layout.
+	 *
+	 * @return An editor of the snapshot of the text, for giving items of it state.
+	 */
+	public static Edit edit(String text) {
+		return new Edit(snapshot(text));
+	}
+
+	/**
+	 * Gives items of a snapshot state, by identifier. Roots are branches.
+	 */
+	public static final class Edit {
+		private final LayoutSnapshot snapshot;
+		private final Map<String, UnaryOperator<BranchData>> branches = new HashMap<>();
+		private final Map<String, UnaryOperator<LeafData>> leaves = new HashMap<>();
+		private final Map<String, UnaryOperator<DockableData>> dockables = new HashMap<>();
+
+		private Edit(LayoutSnapshot snapshot) {
+			this.snapshot = snapshot;
+		}
+
+		/**
+		 * @param id
+		 * 		Identifier of a branch or root.
+		 * @param edit
+		 * 		Change to make to its data.
+		 *
+		 * @return Self.
+		 */
+		public Edit branch(String id, UnaryOperator<BranchData> edit) {
+			branches.put(id, edit);
+			return this;
+		}
+
+		/**
+		 * @param id
+		 * 		Identifier of a leaf.
+		 * @param edit
+		 * 		Change to make to its data.
+		 *
+		 * @return Self.
+		 */
+		public Edit leaf(String id, UnaryOperator<LeafData> edit) {
+			leaves.put(id, edit);
+			return this;
+		}
+
+		/**
+		 * @param id
+		 * 		Identifier of a dockable.
+		 * @param edit
+		 * 		Change to make to its data.
+		 *
+		 * @return Self.
+		 */
+		public Edit dockable(String id, UnaryOperator<DockableData> edit) {
+			dockables.put(id, edit);
+			return this;
+		}
+
+		/**
+		 * @return The snapshot with the edits made.
+		 */
+		public LayoutSnapshot get() {
+			List<RootData> roots = snapshot.roots().stream()
+					.map(root -> new RootData(branch(root.branch()), root.window())).toList();
+			return new LayoutSnapshot(snapshot.version(), roots);
+		}
+
+		private BranchData branch(BranchData branch) {
+			BranchData edited = branches.getOrDefault(branch.id(), UnaryOperator.identity()).apply(branch);
+			List<ChildData> children = edited.children().stream().map(child -> switch (child) {
+				case BranchData b -> (ChildData) branch(b);
+				case LeafData l -> leaf(l);
+			}).toList();
+			return new BranchData(edited.id(), edited.orientation(), edited.dividerPositions(), children,
+					edited.pruneWhenEmpty(), edited.resizableWithParent(), edited.sizePx(), edited.attributes());
+		}
+
+		private LeafData leaf(LeafData leaf) {
+			LeafData edited = leaves.getOrDefault(leaf.id(), UnaryOperator.identity()).apply(leaf);
+			List<DockableData> dockableData = edited.dockables().stream()
+					.map(d -> dockables.getOrDefault(d.id(), UnaryOperator.identity()).apply(d)).toList();
+			return new LeafData(edited.id(), edited.side(), edited.collapsed(), edited.uncollapsedSize(), edited.selected(),
+					edited.canSplit(), dockableData, edited.pruneWhenEmpty(), edited.resizableWithParent(),
+					edited.sizePx(), edited.attributes());
+		}
 	}
 }

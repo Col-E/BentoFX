@@ -61,4 +61,84 @@ public record LeafData(String id,
 			throw new IllegalArgumentException("Leaf '" + id + "' selects '" + selected + "', which is not one of its dockables");
 		ModelChecks.required(attributes, "attributes");
 	}
+
+	/**
+	 * @param side
+	 * 		New side, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #side()} changed.
+	 */
+	public LeafData withSide(@Nullable Side side) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param collapsed
+	 * 		New value, or {@code null} to leave the live state alone.
+	 *
+	 * @return Copy with {@link #collapsed()} changed.
+	 */
+	public LeafData withCollapsed(@Nullable Boolean collapsed) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param uncollapsedSize
+	 * 		New size, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #uncollapsedSize()} changed.
+	 */
+	public LeafData withUncollapsedSize(@Nullable Double uncollapsedSize) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param selected
+	 * 		Identifier of a dockable of the leaf, or {@code null} for none.
+	 *
+	 * @return Copy with {@link #selected()} changed.
+	 */
+	public LeafData withSelected(@Nullable String selected) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param canSplit
+	 * 		New value, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #canSplit()} changed.
+	 */
+	public LeafData withCanSplit(@Nullable Boolean canSplit) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param pruneWhenEmpty
+	 * 		New value, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #pruneWhenEmpty()} changed.
+	 */
+	public LeafData withPruneWhenEmpty(@Nullable Boolean pruneWhenEmpty) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param resizableWithParent
+	 * 		New value, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #resizableWithParent()} changed.
+	 */
+	public LeafData withResizableWithParent(@Nullable Boolean resizableWithParent) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param sizePx
+	 * 		New size, or {@code null} to leave the live size alone.
+	 *
+	 * @return Copy with {@link #sizePx()} changed.
+	 */
+	public LeafData withSizePx(@Nullable Double sizePx) {
+		return new LeafData(id, side, collapsed, uncollapsedSize, selected, canSplit, dockables, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
 }

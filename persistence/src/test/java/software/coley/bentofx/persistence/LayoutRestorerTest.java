@@ -32,7 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Tests for {@link LayoutRestorer}. Layouts are written as text, see {@link TestLayoutUtil}.
+ * Tests for {@link LayoutRestorer}.
+ * Layouts are written as text, see {@link TestLayoutUtil}.
+ *
+ * @see LayoutRestorerStateTest
  */
 @ExtendWith(ApplicationExtension.class)
 @ResourceLock(value = "javafx-toolkit", mode = ResourceAccessMode.READ_WRITE)

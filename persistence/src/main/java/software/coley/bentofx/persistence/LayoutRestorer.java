@@ -1,6 +1,8 @@
 package software.coley.bentofx.persistence;
 
 import javafx.application.Platform;
+import javafx.scene.control.SplitPane;
+import org.jspecify.annotations.Nullable;
 import software.coley.bentofx.Bento;
 import software.coley.bentofx.building.DockBuilding;
 import software.coley.bentofx.dockable.Dockable;
@@ -17,6 +19,7 @@ import software.coley.bentofx.persistence.model.RootData;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Applies a {@link LayoutSnapshot} to a live {@link Bento} instance.
@@ -32,6 +35,12 @@ public final class LayoutRestorer {
 	private final List<String> resolved = new ArrayList<>();
 	private final List<String> bare = new ArrayList<>();
 	private final List<String> warnings = new ArrayList<>();
+
+	// Anything to do with sizes and collapsing can only be done once everything is where the saved layout has it,
+	// as a branch has its dividers and sizes set for the children it will have, so these are applied last.
+	private final List<DividerState> dividers = new ArrayList<>();
+	private final List<SizeState> sizes = new ArrayList<>();
+	private final List<CollapseState> collapses = new ArrayList<>();
 
 	private LayoutRestorer(Bento bento, PersistenceHooks hooks, LiveIndex index) {
 		this.builder = bento.dockBuilding();
@@ -65,6 +74,7 @@ public final class LayoutRestorer {
 			bento.suspendPruning(() -> {
 				try {
 					restorer.restoreRoots(snapshot);
+					restorer.applyLayoutState();
 				} catch (LayoutPersistenceException e) {
 					throw new Failure(e);
 				}
@@ -86,9 +96,10 @@ public final class LayoutRestorer {
 	 */
 	private void restoreRoots(LayoutSnapshot snapshot) throws LayoutPersistenceException {
 		for (RootData root : snapshot.roots()) {
-			if (index.container(root.id()) instanceof DockContainerRootBranch live)
+			if (index.container(root.id()) instanceof DockContainerRootBranch live) {
+				applyBranch(live, root.branch());
 				placeChildren(live, root.branch().children());
-			else
+			} else
 				warnings.add("The root '" + root.id() + "' is not in the live layout, so it is skipped");
 		}
 	}
@@ -110,8 +121,16 @@ public final class LayoutRestorer {
 			DockContainer container = container(data);
 			placeContainer(parent, i, container);
 			switch (data) {
-				case BranchData branch -> placeChildren((DockContainerBranch) container, branch.children());
-				case LeafData leaf -> placeDockables((DockContainerLeaf) container, leaf.dockables());
+				case BranchData branch -> {
+					applyBranch((DockContainerBranch) container, branch);
+					placeChildren((DockContainerBranch) container, branch.children());
+				}
+				case LeafData leaf -> {
+					DockContainerLeaf live = (DockContainerLeaf) container;
+					LeafData effective = applyLeaf(live, leaf);
+					placeDockables(live, leaf.dockables());
+					select(live, effective);
+				}
 			}
 		}
 	}
@@ -155,8 +174,12 @@ public final class LayoutRestorer {
 	 * 		When a hook fails.
 	 */
 	private void placeDockables(DockContainerLeaf leaf, List<DockableData> saved) throws LayoutPersistenceException {
-		for (int i = 0; i < saved.size(); i++)
-			placeDockable(leaf, i, dockable(saved.get(i)));
+		for (int i = 0; i < saved.size(); i++) {
+			DockableData data = saved.get(i);
+			Dockable dockable = dockable(data);
+			placeDockable(leaf, i, dockable);
+			applyDockable(dockable, data);
+		}
 	}
 
 	/**
@@ -234,6 +257,180 @@ public final class LayoutRestorer {
 	}
 
 	/**
+	 * Applies the saved state of a branch, which can be a root.
+	 *
+	 * @param branch
+	 * 		Live branch.
+	 * @param saved
+	 * 		Saved state of the branch.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		When a hook fails.
+	 */
+	private void applyBranch(DockContainerBranch branch, BranchData saved) throws LayoutPersistenceException {
+		BranchData data = hook("the container", saved.id(), () -> hooks.beforeApply(branch, saved));
+		if (data == null)
+			return;
+
+		if (data.orientation() != null)
+			branch.setOrientation(data.orientation());
+		if (data.pruneWhenEmpty() != null)
+			branch.setPruneWhenEmpty(data.pruneWhenEmpty());
+
+		// After the children are in, the branch can be resized with its parent, and its size along its parent can be set.
+		applyChildState(branch, data.resizableWithParent(), data.sizePx());
+		if (data.dividerPositions() != null)
+			dividers.add(new DividerState(branch, data.dividerPositions()));
+	}
+
+	/**
+	 * Applies the saved state of a leaf, except for the selected dockable, which is last once the dockables are in.
+	 *
+	 * @param leaf
+	 * 		Live leaf.
+	 * @param saved
+	 * 		Saved state of the leaf.
+	 *
+	 * @return The state that was applied, which is what the hook gave. {@code null} if the hook said to apply none of it.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		When a hook fails.
+	 */
+	private @Nullable LeafData applyLeaf(DockContainerLeaf leaf, LeafData saved) throws LayoutPersistenceException {
+		LeafData data = hook("the container", saved.id(), () -> hooks.beforeApply(leaf, saved));
+		if (data == null)
+			return null;
+
+		// The side comes first, as collapsing is only possible for some sides.
+		if (data.side() != null)
+			leaf.setSide(data.side());
+		if (data.canSplit() != null)
+			leaf.setCanSplit(data.canSplit());
+		if (data.pruneWhenEmpty() != null)
+			leaf.setPruneWhenEmpty(data.pruneWhenEmpty());
+
+		// After the dockables are in, the leaf can be resized with its parent, and its size along its parent can be set.
+		applyChildState(leaf, data.resizableWithParent(), data.sizePx());
+		if (data.uncollapsedSize() != null || data.collapsed() != null)
+			collapses.add(new CollapseState(leaf, data.uncollapsedSize(), data.collapsed()));
+
+		return data;
+	}
+
+	/**
+	 * @param container
+	 * 		A container in a branch. A root is not in one.
+	 * @param resizableWithParent
+	 * 		Whether the container is resized with its parent, {@code null} to leave as is.
+	 * @param sizePx
+	 * 		Size in pixels along its parent, {@code null} to leave as is.
+	 */
+	private void applyChildState(DockContainer container, @Nullable Boolean resizableWithParent, @Nullable Double sizePx) {
+		if (resizableWithParent != null)
+			SplitPane.setResizableWithParent(container.asRegion(), resizableWithParent);
+		if (sizePx != null && container.getParentContainer() != null)
+			sizes.add(new SizeState(container.getParentContainer(), container, sizePx));
+	}
+
+	/**
+	 * Selects the dockable the leaf was saved with selected, once its dockables are in.
+	 *
+	 * @param leaf
+	 * 		Live leaf.
+	 * @param data
+	 * 		The state that was applied to the leaf, or {@code null} if none was.
+	 */
+	private void select(DockContainerLeaf leaf, @Nullable LeafData data) {
+		if (data == null || data.selected() == null)
+			return;
+		Dockable selected = leaf.getDockables().stream()
+				.filter(d -> d.getIdentifier().equals(data.selected())).findFirst().orElse(null);
+		if (selected == null)
+			warnings.add("The leaf '" + leaf.getIdentifier() + "' was saved with '" + data.selected() + "' selected, which is not in it");
+		else
+			leaf.selectDockable(selected);
+	}
+
+	/**
+	 * @param dockable
+	 * 		Live dockable.
+	 * @param saved
+	 * 		Saved state of the dockable.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		When a hook fails.
+	 */
+	private void applyDockable(Dockable dockable, DockableData saved) throws LayoutPersistenceException {
+		DockableData data = hook("the dockable", saved.id(), () -> hooks.beforeApply(dockable, saved));
+		if (data == null)
+			return;
+		if (data.title() != null)
+			dockable.setTitle(data.title());
+		if (data.dragGroupMask() != null)
+			dockable.setDragGroupMask(data.dragGroupMask());
+		if (data.closable() != null)
+			dockable.setClosable(data.closable());
+		if (data.canBeDragged() != null)
+			dockable.setCanBeDragged(data.canBeDragged());
+		if (data.canBeDroppedToNewWindow() != null)
+			dockable.setCanBeDroppedToNewWindow(data.canBeDroppedToNewWindow());
+	}
+
+	/**
+	 * Applies remaining state that depends on the parent layout properties.
+	 * <ul>
+	 *     <li>Divider positions of branches.</li>
+	 *     <li>Sizes of children that have one.</li>
+	 *     <li>Collapsing of leaves.</li>
+	 * </ul>
+	 */
+	private void applyLayoutState() {
+		for (DividerState state : dividers)
+			state.branch.setDividerPositions(state.positions.stream().mapToDouble(Double::doubleValue).toArray());
+
+		for (SizeState state : sizes)
+			state.parent.setContainerSizePx(state.child, state.px);
+
+		for (CollapseState state : collapses) {
+			DockContainerLeaf leaf = state.leaf;
+			if (state.uncollapsedSize != null)
+				leaf.setUncollapsedSize(state.uncollapsedSize);
+
+			DockContainerBranch parent = leaf.getParentContainer();
+			if (state.collapsed == null || state.collapsed == leaf.isCollapsed() || parent == null)
+				continue;
+
+			if (!parent.setContainerCollapsed(leaf, state.collapsed))
+				warnings.add("The leaf '" + leaf.getIdentifier() + "' could not be " + (state.collapsed ? "collapsed" : "uncollapsed")
+						+ ". It has to be the first or last in its parent, with its side suiting the orientation of the parent");
+		}
+	}
+
+	/**
+	 * Calls a hook, and if it throws, wraps the exception in a {@link LayoutPersistenceException} with a message
+	 * that says what was being prepared.
+	 *
+	 * @param kind
+	 * 		What is being prepared, for the message.
+	 * @param id
+	 * 		The identifier of what is being prepared, for the message.
+	 * @param hook
+	 * 		Hook to call.
+	 *
+	 * @return The result of the hook.
+	 *
+	 * @throws LayoutPersistenceException
+	 * 		If the hook throws.
+	 */
+	private static <T> @Nullable T hook(String kind, String id, Supplier<@Nullable T> hook) throws LayoutPersistenceException {
+		try {
+			return hook.get();
+		} catch (RuntimeException e) {
+			throw new LayoutPersistenceException("Preparing " + kind + " '" + id + "' failed in a hook: " + e, e);
+		}
+	}
+
+	/**
 	 * @param container
 	 * 		Container to describe.
 	 *
@@ -256,6 +453,41 @@ public final class LayoutRestorer {
 	private static String describe(ChildData data) {
 		return data instanceof BranchData ? "a branch" : "a leaf";
 	}
+
+	/**
+	 * State of divider positions of a branch.
+	 *
+	 * @param branch
+	 * 		The branch to apply the divider positions to.
+	 * @param positions
+	 * 		The divider positions to apply.
+	 */
+	private record DividerState(DockContainerBranch branch, List<Double> positions) {}
+
+	/**
+	 * State of a child that is resized with its parent, and its size along its parent.
+	 *
+	 * @param parent
+	 * 		The branch holding the child.
+	 * @param child
+	 * 		The child to apply the state to.
+	 * @param px
+	 * 		Its size along its parent, or {@code null} when it is resized with its parent.
+	 */
+	private record SizeState(DockContainerBranch parent, DockContainer child, double px) {}
+
+	/**
+	 * State of a leaf that is collapsed or uncollapsed, and its uncollapsed size.
+	 *
+	 * @param leaf
+	 * 		The leaf to apply the state to.
+	 * @param uncollapsedSize
+	 * 		Its uncollapsed size, or {@code null} to leave as is.
+	 * @param collapsed
+	 * 		Whether it is collapsed, or {@code null} to leave as is.
+	 */
+	private record CollapseState(DockContainerLeaf leaf, @Nullable Double uncollapsedSize,
+	                             @Nullable Boolean collapsed) {}
 
 	/**
 	 * Exception used to bubble up a {@link LayoutPersistenceException} from a lambda.

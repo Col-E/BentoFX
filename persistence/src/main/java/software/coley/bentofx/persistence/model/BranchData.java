@@ -51,4 +51,54 @@ public record BranchData(String id,
 		ModelChecks.nonNegative(sizePx, "sizePx");
 		ModelChecks.required(attributes, "attributes");
 	}
+
+	/**
+	 * @param orientation
+	 * 		New orientation, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #orientation()} changed.
+	 */
+	public BranchData withOrientation(@Nullable Orientation orientation) {
+		return new BranchData(id, orientation, dividerPositions, children, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param dividerPositions
+	 * 		New positions, one fewer than the children, or {@code null} to leave the live positions alone.
+	 *
+	 * @return Copy with {@link #dividerPositions()} changed.
+	 */
+	public BranchData withDividerPositions(@Nullable List<Double> dividerPositions) {
+		return new BranchData(id, orientation, dividerPositions, children, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param pruneWhenEmpty
+	 * 		New value, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #pruneWhenEmpty()} changed.
+	 */
+	public BranchData withPruneWhenEmpty(@Nullable Boolean pruneWhenEmpty) {
+		return new BranchData(id, orientation, dividerPositions, children, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param resizableWithParent
+	 * 		New value, or {@code null} to leave the live value alone.
+	 *
+	 * @return Copy with {@link #resizableWithParent()} changed.
+	 */
+	public BranchData withResizableWithParent(@Nullable Boolean resizableWithParent) {
+		return new BranchData(id, orientation, dividerPositions, children, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
+
+	/**
+	 * @param sizePx
+	 * 		New size, or {@code null} to leave the live size alone.
+	 *
+	 * @return Copy with {@link #sizePx()} changed.
+	 */
+	public BranchData withSizePx(@Nullable Double sizePx) {
+		return new BranchData(id, orientation, dividerPositions, children, pruneWhenEmpty, resizableWithParent, sizePx, attributes);
+	}
 }
