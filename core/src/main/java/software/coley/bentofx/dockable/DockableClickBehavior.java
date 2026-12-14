@@ -12,6 +12,9 @@ import software.coley.bentofx.layout.container.DockContainerLeaf;
  * @author Matt Coley
  */
 public interface DockableClickBehavior {
+	/** Key in {@link Header#getProperties()} for the header's currently shown context menu. */
+	String CONTEXT_MENU_KEY = "bento-header-context-menu";
+
 	/**
 	 * Handles what happens when a {@link Dockable} represented by a {@link Header} is clicked.
 	 *
@@ -43,8 +46,15 @@ public interface DockableClickBehavior {
 			// Show if a menu was provided
 			DockableMenuFactory factory = dockable.getContextMenuFactory();
 			if (factory != null) {
+				// Close any menu we previously showed for this header, otherwise repeated
+				// secondary clicks on the same header stack up additional menus.
+				if (header.getProperties().remove(CONTEXT_MENU_KEY) instanceof ContextMenu previous)
+					previous.hide();
+
+				// Rebuild and show the menu for this header.
 				ContextMenu menu = factory.build(dockable);
 				if (menu != null) {
+					header.getProperties().put(CONTEXT_MENU_KEY, menu);
 					menu.setAutoHide(true);
 					menu.show(header, e.getScreenX(), e.getScreenY());
 				}
